@@ -151,9 +151,11 @@ class WeldAppController(
             weave = WeaveTechnique.STRINGER,
             standard = InspectionStandard.SHOP_RULES,
             settings = MachineSettings(
+                process = com.denberg28.weld.model.WeldProcess.MIG,
                 voltage = rec.voltageIdeal,
                 wireFeedIpm = rec.wfsIdealIpm,
-                gasFlowCfh = rec.gasIdealCfh,
+                amperage = rec.smawAmpsIdeal,
+                electrode = rec.recommendedElectrode,
                 lensShade = 10
             ),
             seamLengthMm = 120f,
@@ -182,7 +184,8 @@ class WeldAppController(
                 settings = cfg.settings.copy(
                     voltage = rec.voltageIdeal,
                     wireFeedIpm = rec.wfsIdealIpm,
-                    gasFlowCfh = rec.gasIdealCfh,
+                    amperage = rec.smawAmpsIdeal,
+                    electrode = rec.recommendedElectrode,
                     targetStickoutMm = rec.stickoutIdealMm
                 )
             )
@@ -196,6 +199,7 @@ class WeldAppController(
             it.copy(
                 liveTelemetry = LiveArcTelemetry(
                     isArcActive = false,
+                    process = cfg.settings.process,
                     targetSpeedMinIpm = physicsEngine.recommendation.travelSpeedMinIpm,
                     targetSpeedMaxIpm = physicsEngine.recommendation.travelSpeedMaxIpm,
                     stickoutMm = cfg.settings.targetStickoutMm,
@@ -217,6 +221,7 @@ class WeldAppController(
             it.copy(
                 liveTelemetry = LiveArcTelemetry(
                     isArcActive = false,
+                    process = cfg.settings.process,
                     targetSpeedMinIpm = physicsEngine.recommendation.travelSpeedMinIpm,
                     targetSpeedMaxIpm = physicsEngine.recommendation.travelSpeedMaxIpm,
                     stickoutMm = cfg.settings.targetStickoutMm,

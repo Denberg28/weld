@@ -3,9 +3,11 @@ package com.denberg28.weld
 import com.denberg28.weld.model.JointType
 import com.denberg28.weld.model.MachineSettings
 import com.denberg28.weld.model.PlateThickness
+import com.denberg28.weld.model.StickElectrode
 import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldInputSample
 import com.denberg28.weld.model.WeldPosition
+import com.denberg28.weld.model.WeldProcess
 import com.denberg28.weld.sim.DoorChart
 import com.denberg28.weld.sim.WeldPhysicsEngine
 import org.junit.Assert.assertEquals
@@ -71,7 +73,7 @@ class WeldPhysicsEngineTest {
     }
 
     @Test
-    fun idealSettingsAndSteadySpeedProduceCleanStableBead() {
+    fun idealSettingsAndSteadySpeedProduceCleanStableMigBead() {
         val rec = DoorChart.recommend(PlateThickness.PLATE_1_8, JointType.BEAD_ON_PLATE, WeldPosition.FLAT)
         val engine = WeldPhysicsEngine(
             jointType = JointType.BEAD_ON_PLATE,
@@ -80,9 +82,9 @@ class WeldPhysicsEngineTest {
             weave = WeaveTechnique.STRINGER,
             seamLengthMm = 120f,
             rawSettings = MachineSettings(
+                process = WeldProcess.MIG,
                 voltage = rec.voltageIdeal,
-                wireFeedIpm = rec.wfsIdealIpm,
-                gasFlowCfh = 25f
+                wireFeedIpm = rec.wfsIdealIpm
             )
         )
 
@@ -96,8 +98,32 @@ class WeldPhysicsEngineTest {
     }
 
     @Test
+    fun idealSmawStickSettingsProduceCleanStableBead() {
+        val rec = DoorChart.recommend(PlateThickness.PLATE_1_8, JointType.T_FILLET, WeldPosition.HORIZONTAL)
+        val engine = WeldPhysicsEngine(
+            jointType = JointType.T_FILLET,
+            thickness = PlateThickness.PLATE_1_8,
+            position = WeldPosition.HORIZONTAL,
+            weave = WeaveTechnique.STRINGER,
+            seamLengthMm = 120f,
+            rawSettings = MachineSettings(
+                process = WeldProcess.SMAW,
+                amperage = rec.smawAmpsIdeal,
+                electrode = StickElectrode.E7018_1_8
+            )
+        )
+
+        runSteadyDrag(engine, speedIpm = rec.travelSpeedIdealIpm)
+
+        assertTrue("Expected SMAW bead nodes", engine.nodes.size >= 30)
+        assertTrue(engine.nodes.all { !it.burnThrough })
+        assertTrue(engine.nodes.all { it.porosityLevel < 0.05f })
+        assertTrue(engine.nodes.map { it.arcStability }.average() > 0.85)
+    }
+
+    @Test
     fun fasterTravelProducesThinnerBeadThanSlowTravel() {
-        val settings = MachineSettings(voltage = 18.5f, wireFeedIpm = 245f, gasFlowCfh = 25f)
+        val settings = MachineSettings(process = WeldProcess.MIG, voltage = 18.5f, wireFeedIpm = 245f)
         val slowEngine = WeldPhysicsEngine(
             JointType.BEAD_ON_PLATE, PlateThickness.PLATE_1_8, WeldPosition.FLAT,
             WeaveTechnique.STRINGER, 120f, settings
@@ -116,15 +142,15 @@ class WeldPhysicsEngineTest {
     }
 
     @Test
-    fun lowShieldingGasCausesSeverePorosity() {
+    fun longArcStickoutCausesPorosityWithoutGas() {
         val engine = WeldPhysicsEngine(
             JointType.BEAD_ON_PLATE, PlateThickness.PLATE_1_8, WeldPosition.FLAT,
             WeaveTechnique.STRINGER, 120f,
-            MachineSettings(voltage = 18.5f, wireFeedIpm = 245f, gasFlowCfh = 4f)
+            MachineSettings(process = WeldProcess.SMAW, amperage = 100f)
         )
-        runSteadyDrag(engine, speedIpm = 11.0f)
+        runSteadyDrag(engine, speedIpm = 11.0f, stickoutMm = 20f)
         val avgPorosity = engine.nodes.map { it.porosityLevel }.average()
-        assertTrue("Expected severe porosity when gas is 4 CFH, got $avgPorosity", avgPorosity > 0.7)
+        assertTrue("Expected severe porosity on long 20mm SMAW arc, got $avgPorosity", avgPorosity > 0.7)
     }
 
     @Test
@@ -132,7 +158,7 @@ class WeldPhysicsEngineTest {
         val engine = WeldPhysicsEngine(
             JointType.LAP_JOINT, PlateThickness.SHEET_18GA, WeldPosition.FLAT,
             WeaveTechnique.STRINGER, 120f,
-            MachineSettings(voltage = 21.5f, wireFeedIpm = 310f, gasFlowCfh = 25f)
+            MachineSettings(process = WeldProcess.MIG, voltage = 21.5f, wireFeedIpm = 310f)
         )
         runSteadyDrag(engine, speedIpm = 5.5f)
         assertTrue("Expected burn-through on 18ga sheet with excessive heat", engine.nodes.any { it.burnThrough })
@@ -161,7 +187,7 @@ class WeldPhysicsEngineTest {
             position = WeldPosition.FLAT,
             weave = WeaveTechnique.C_WEAVE,
             seamLengthMm = 120f,
-            rawSettings = MachineSettings(rec.voltageIdeal, rec.wfsIdealIpm, 25f)
+            rawSettings = MachineSettings(process = WeldProcess.MIG, voltage = rec.voltageIdeal, wireFeedIpm = rec.wfsIdealIpm)
         )
 
         val targetSec = engine.targetDurationSec

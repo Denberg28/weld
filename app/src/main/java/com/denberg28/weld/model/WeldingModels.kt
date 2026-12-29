@@ -6,8 +6,26 @@ import kotlinx.serialization.Serializable
 // Edit display conversions here when adding new measurement units or code standards.
 @Serializable
 enum class UnitSystem(val label: String) {
-    IMPERIAL("Imperial (in, IPM, CFH)"),
-    METRIC("Metric (mm, m/min, L/min)")
+    IMPERIAL("Imperial (in, IPM)"),
+    METRIC("Metric (mm, m/min)")
+}
+
+@Serializable
+enum class WeldProcess(val shortLabel: String, val title: String) {
+    MIG("MIG", "MIG (Flux Wire)"),
+    SMAW("SMAW", "SMAW (Stick)")
+}
+
+@Serializable
+enum class StickElectrode(
+    val code: String,
+    val diameter: String,
+    val ampsMin: Float,
+    val ampsMax: Float
+) {
+    E6011_3_32("E6011", "3/32\"", 50f, 85f),
+    E6013_3_32("E6013", "3/32\"", 60f, 95f),
+    E7018_1_8("E7018", "1/8\"", 95f, 150f)
 }
 
 @Serializable
@@ -132,20 +150,21 @@ enum class WeaveTechnique(
     C_WEAVE("C-Weave", 3.2f, "Small crescent loops.")
 }
 
-// Domain — MIG welder machine configuration
-// Authoritative ranges mirror real short-circuit GMAW shop machines (ER70S-6, 0.030"/0.035", 75/25 Ar/CO2).
+// Domain — Welder machine configuration (SMAW Stick and Gasless MIG only; no gas cylinder)
 @Serializable
 data class MachineSettings(
-    val voltage: Float = 18.5f,          // Volts (13.0 .. 25.0 V)
-    val wireFeedIpm: Float = 240f,       // Wire feed speed in inches/min (80 .. 420 IPM)
-    val gasFlowCfh: Float = 25f,         // Shielding gas in CFH (0 .. 45 CFH; <15 risks porosity)
+    val process: WeldProcess = WeldProcess.MIG,
+    val voltage: Float = 18.5f,          // MIG Volts (13.0 .. 25.0 V)
+    val wireFeedIpm: Float = 240f,       // MIG Wire feed speed in IPM (80 .. 420 IPM)
+    val amperage: Float = 105f,          // SMAW Stick current in Amps (45 .. 190 A)
+    val electrode: StickElectrode = StickElectrode.E7018_1_8,
     val lensShade: Int = 10,             // Auto-darkening hood shade (9 .. 13)
-    val targetStickoutMm: Float = 11f    // Contact-tip-to-work distance (6 .. 24 mm; ideal 9.5–12.7 mm)
+    val targetStickoutMm: Float = 11f    // MIG CTWD / SMAW arc length control (6 .. 24 mm)
 ) {
     fun clamped(): MachineSettings = copy(
         voltage = voltage.coerceIn(13.0f, 25.0f),
         wireFeedIpm = wireFeedIpm.coerceIn(80f, 420f),
-        gasFlowCfh = gasFlowCfh.coerceIn(0f, 45f),
+        amperage = amperage.coerceIn(45f, 190f),
         lensShade = lensShade.coerceIn(9, 13),
         targetStickoutMm = targetStickoutMm.coerceIn(6f, 24f)
     )
@@ -160,7 +179,7 @@ data class WeldInputSample(
     val lateralOffsetMm: Float,     // Perpendicular deviation from seam centerline (-20 .. +20 mm)
     val travelAngleDeg: Float,      // Push (+5..+20°) vs Drag (-5..-20°); 0 = perpendicular
     val workAngleDeg: Float,        // Angle to base plate (ideal 90° flat, 45° T-fillet)
-    val stickoutMm: Float,          // Simulated CTWD in mm (9.5..12.7 mm sweet spot)
+    val stickoutMm: Float,          // Simulated CTWD / arc length in mm (9.5..12.7 mm sweet spot)
     val isStylus: Boolean = false,
     val stylusPressure: Float = 0.5f
 )
@@ -177,18 +196,19 @@ data class BeadNode(
     val heatInputKjPerIn: Float,
     val undercutMm: Float,
     val overlapMm: Float,
-    val porosityLevel: Float,       // 0.0 (clean) .. 1.0 (severe swiss-cheese pinholes)
+    val porosityLevel: Float,       // 0.0 (clean) .. 1.0 (severe flux-shield breakdown pinholes)
     val spatterLevel: Float,        // 0.0 .. 1.0
     val burnThrough: Boolean,
     val coldLap: Boolean,
     val ripplePhase: Float,
-    val arcStability: Float         // 0.0 (erratic/stubbing) .. 1.0 (crisp frying-bacon short circuit)
+    val arcStability: Float         // 0.0 (erratic/stubbing) .. 1.0 (crisp steady arc)
 )
 
 // Domain — Real-time telemetry snapshot for HUD gauges and audio synthesizer
 data class LiveArcTelemetry(
     val isArcActive: Boolean = false,
     val isStylusActive: Boolean = false,
+    val process: WeldProcess = WeldProcess.MIG,
     val travelSpeedIpm: Float = 0f,
     val targetSpeedMinIpm: Float = 8f,
     val targetSpeedMaxIpm: Float = 13f,
@@ -199,7 +219,7 @@ data class LiveArcTelemetry(
     val heatInputKjPerIn: Float = 0f,
     val arcStability: Float = 1f,
     val voltageMismatch: Float = 0f,   // Negative = cold/stubbing, Positive = hot/long-arc
-    val gasStarved: Boolean = false,
+    val arcTooLong: Boolean = false,
     val elapsedSec: Float = 0f,
     val targetDurationSec: Float = 15f,
     val coachingHint: String = "Follow the moving tile along the seam."
@@ -208,12 +228,12 @@ data class LiveArcTelemetry(
 // Domain — Inspection findings and cross-section geometry
 @Serializable
 enum class DefectType(val title: String, val shopFix: String) {
-    UNDERCUT("Undercut", "Lower volts or hold a cleaner work angle."),
-    OVERLAP("Cold Lap", "Move faster or raise voltage slightly."),
-    POROSITY("Porosity", "Set gas to 20–30 CFH and shorten stickout."),
-    BURN_THROUGH("Burn-Through", "Lower volts/wire speed and travel faster."),
+    UNDERCUT("Undercut", "Lower Volts/Amps or hold a cleaner work angle."),
+    OVERLAP("Cold Lap", "Move faster or raise Volts/Amps slightly."),
+    POROSITY("Porosity", "Keep arc length / stickout tight under 1/2\" (12 mm)."),
+    BURN_THROUGH("Burn-Through", "Lower heat settings and travel faster."),
     INCOMPLETE_FUSION("Off-Seam", "Stay centered on the joint root."),
-    EXCESSIVE_SPATTER("Spatter", "Match volts to wire speed on the Door Chart."),
+    EXCESSIVE_SPATTER("Spatter", "Match machine settings to the Door Chart and keep arc tight."),
     CRATER_DEFECT("End Crater", "Pause 0.3s at the finish before lifting."),
     INCONSISTENT_SPEED("Uneven Speed", "Keep a steady travel pace end to end.")
 }

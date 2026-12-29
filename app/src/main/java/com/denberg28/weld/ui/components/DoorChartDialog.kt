@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,13 +28,15 @@ import com.denberg28.weld.model.JointType
 import com.denberg28.weld.model.PlateThickness
 import com.denberg28.weld.model.UnitSystem
 import com.denberg28.weld.model.WeldPosition
+import com.denberg28.weld.model.WeldProcess
 import com.denberg28.weld.sim.DoorChart
 import com.denberg28.weld.ui.theme.WeldColors
+import kotlin.math.roundToInt
 
-// UI — Shop Door Chart reference dialog
-// Shows realistic starting ranges for ER70S-6 short-circuit MIG on mild steel.
+// UI — Shop Door Chart reference dialog (SMAW Stick & Gasless MIG; no gas)
 @Composable
 fun DoorChartDialog(
+    process: WeldProcess,
     currentThickness: PlateThickness,
     currentJoint: JointType,
     currentPosition: WeldPosition,
@@ -50,12 +53,12 @@ fun DoorChartDialog(
         title = {
             Column {
                 Text(
-                    text = "DOOR CHART",
+                    text = "${process.shortLabel} CHART",
                     style = MaterialTheme.typography.titleLarge,
-                    color = WeldColors.ArcOrange
+                    color = WeldColors.DarkBlue
                 )
                 Text(
-                    text = "${currentJoint.shortTitle} • ${currentPosition.code} • 75/25 Ar/CO₂",
+                    text = "${currentJoint.shortTitle} • ${currentPosition.code} • No Gas",
                     style = MaterialTheme.typography.bodyMedium,
                     fontSize = 12.sp
                 )
@@ -73,7 +76,7 @@ fun DoorChartDialog(
                             .background(if (isSelected) WeldColors.ElevatedSteel else WeldColors.BgSteel)
                             .border(
                                 width = if (isSelected) 1.5.dp else 1.dp,
-                                color = if (isSelected) WeldColors.ArcOrange else WeldColors.BorderSteel,
+                                color = if (isSelected) WeldColors.DarkBlue else WeldColors.BorderSteel,
                                 shape = RoundedCornerShape(10.dp)
                             )
                             .padding(10.dp)
@@ -85,7 +88,7 @@ fun DoorChartDialog(
                             Text(
                                 text = if (units == UnitSystem.IMPERIAL) thickness.labelImperial else thickness.labelMetric,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isSelected) WeldColors.ArcOrange else WeldColors.TextPrimary,
+                                color = WeldColors.DarkBlue,
                                 fontSize = 13.sp
                             )
                             if (isSelected) {
@@ -99,8 +102,13 @@ fun DoorChartDialog(
                             }
                         }
                         Spacer(Modifier.height(3.dp))
+                        val settingLine = if (process == WeldProcess.SMAW) {
+                            "${rec.smawAmpsIdeal.roundToInt()} A  •  ${rec.recommendedElectrode.code} ${rec.recommendedElectrode.diameter}"
+                        } else {
+                            "${"%.1f".format(rec.voltageIdeal)} V  •  ${DoorChart.formatWfs(rec.wfsIdealIpm, units)}"
+                        }
                         Text(
-                            text = "${"%.1f".format(rec.voltageIdeal)} V  •  ${DoorChart.formatWfs(rec.wfsIdealIpm, units)}",
+                            text = settingLine,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             color = WeldColors.TextPrimary
@@ -115,10 +123,10 @@ fun DoorChartDialog(
                 }
 
                 Text(
-                    text = "Gas ${DoorChart.formatGas(activeRec.gasMinCfh, units)}–${DoorChart.formatGas(activeRec.gasMaxCfh, units)} • Stickout ${DoorChart.formatLengthMm(activeRec.stickoutIdealMm, units)}",
+                    text = "Arc / Stickout: ${DoorChart.formatLengthMm(activeRec.stickoutIdealMm, units)}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
-                    color = WeldColors.InfoCobalt
+                    color = WeldColors.RoyalBlue
                 )
             }
         },
@@ -129,12 +137,12 @@ fun DoorChartDialog(
                         onApplyRecommended()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = WeldColors.ArcOrange)
+                    colors = ButtonDefaults.buttonColors(containerColor = WeldColors.DarkBlue, contentColor = Color.White)
                 ) {
                     Text("Apply Ideal", fontWeight = FontWeight.Bold)
                 }
             } else {
-                TextButton(onClick = onDismiss) { Text("Close", color = WeldColors.ArcOrange) }
+                TextButton(onClick = onDismiss) { Text("Close", color = WeldColors.DarkBlue) }
             }
         },
         dismissButton = {

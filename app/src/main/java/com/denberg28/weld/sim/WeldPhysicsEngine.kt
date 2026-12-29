@@ -8,12 +8,13 @@ import com.denberg28.weld.model.PlateThickness
 import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldInputSample
 import com.denberg28.weld.model.WeldPosition
+import com.denberg28.weld.model.WeldProcess
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-// Simulation — Real-time MIG puddle & bead physics engine
+// Simulation — Real-time SMAW (Stick) & Gasless MIG puddle & bead physics engine
 // Pure Kotlin (zero Android imports) for deterministic testing and repeatable scoring.
 class WeldPhysicsEngine(
     val jointType: JointType,
@@ -31,7 +32,6 @@ class WeldPhysicsEngine(
 
     private var lastSample: WeldInputSample? = null
     private var dwellAnchorSample: WeldInputSample? = null
-    private var endDwellAnchorMs: Long? = null
     private var arcStartMs: Long? = null
     private var smoothedSpeedIpm: Float = recommendation.travelSpeedIdealIpm
     private var ripplePhase: Float = 0f
@@ -46,7 +46,6 @@ class WeldPhysicsEngine(
         _nodes.clear()
         lastSample = null
         dwellAnchorSample = null
-        endDwellAnchorMs = null
         arcStartMs = null
         smoothedSpeedIpm = recommendation.travelSpeedIdealIpm
         ripplePhase = 0f
@@ -59,7 +58,6 @@ class WeldPhysicsEngine(
         strokeActive = true
         lastSample = sample
         dwellAnchorSample = sample
-        endDwellAnchorMs = null
         if (arcStartMs == null) {
             arcStartMs = sample.timestampMs
         }
@@ -79,7 +77,7 @@ class WeldPhysicsEngine(
         val dLat = sample.lateralOffsetMm - prev.lateralOffsetMm
         val totalDistMm = hypot(dSeam.toDouble(), dLat.toDouble()).toFloat()
 
-        // Measure true dwell from anchor (fixes 60–120 Hz sub-mm touch event inflation).
+        // Measure true dwell from anchor (prevents 60–120 Hz sub-mm touch event inflation).
         val distFromAnchor = hypot(
             (sample.seamProgressMm - anchor.seamProgressMm).toDouble(),
             (sample.lateralOffsetMm - anchor.lateralOffsetMm).toDouble()
@@ -121,7 +119,6 @@ class WeldPhysicsEngine(
             lastSample = sample
             lastOverheatDepositMs = sample.timestampMs
         } else {
-            // Only overheat after genuinely holding stationary past the crater-fill window.
             val overheatThresholdMs = when (thickness) {
                 PlateThickness.SHEET_18GA -> 420L
                 PlateThickness.PLATE_1_8 -> 800L
@@ -146,53 +143,63 @@ class WeldPhysicsEngine(
         } else {
             LiveArcTelemetry(
                 isArcActive = false,
+                process = settings.process,
                 targetSpeedMinIpm = recommendation.travelSpeedMinIpm,
-                targetSpeedMaxIpm = recommendation.travelSpeedMaxIpm
+                targetSpeedMaxIpm = recommendation.travelSpeedMaxIpm,
+                targetDurationSec = targetDurationSec
             )
         }
     }
 
-    // Physics — Compute single bead slice from machine parameters + hand/stylus motion
+    // Physics — Compute single bead slice for either Gasless MIG or SMAW Stick
     private fun computeBeadNode(sample: WeldInputSample, speedIpm: Float): BeadNode {
         val stickout = sample.stickoutMm.coerceIn(6f, 24f)
-
-        // Estimated welding amperage scales with wire feed speed and drops with excessive stickout.
-        val stickoutCurrentFactor = (1.0f - 0.018f * (stickout - 11.0f)).coerceIn(0.70f, 1.18f)
-        val estimatedAmps = (settings.wireFeedIpm * 0.50f * stickoutCurrentFactor).coerceIn(45f, 250f)
-
-        // Effective travel speed clamped to prevent division spikes on dwell.
         val effectiveSpeed = speedIpm.coerceIn(2.0f, 38.0f)
 
+        val arcVolts: Float
+        val estimatedAmps: Float
+        val mismatch: Float
+        val depositionRatio: Float
+
+        if (settings.process == WeldProcess.SMAW) {
+            // SMAW Constant-Current (CC) physics: amperage set directly; arc voltage rises with arc length.
+            estimatedAmps = settings.amperage.coerceIn(45f, 190f)
+            arcVolts = (20.5f + (stickout - 10.5f) * 0.45f).coerceIn(17.5f, 29.0f)
+            val ampDelta = estimatedAmps - recommendation.smawAmpsIdeal
+            mismatch = (ampDelta / 12.0f).coerceIn(-4.5f, 4.5f)
+            depositionRatio = (estimatedAmps / recommendation.smawAmpsIdeal) /
+                (effectiveSpeed / recommendation.travelSpeedIdealIpm)
+        } else {
+            // Gasless MIG Constant-Voltage (CV) physics: current scales with wire feed speed & stickout.
+            val stickoutCurrentFactor = (1.0f - 0.018f * (stickout - 11.0f)).coerceIn(0.70f, 1.18f)
+            estimatedAmps = (settings.wireFeedIpm * 0.50f * stickoutCurrentFactor).coerceIn(45f, 250f)
+            arcVolts = settings.voltage
+            val synergeticV = DoorChart.synergeticVoltageForWfs(settings.wireFeedIpm)
+            mismatch = settings.voltage - synergeticV
+            depositionRatio = (settings.wireFeedIpm / recommendation.wfsIdealIpm) /
+                (effectiveSpeed / recommendation.travelSpeedIdealIpm)
+        }
+
         // Standard welding heat input formula: HI (kJ/in) = (V * I * 60) / (1000 * travelSpeedIPM)
-        val heatInputKjPerIn = (settings.voltage * estimatedAmps * 60f) / (1000f * effectiveSpeed)
+        val heatInputKjPerIn = (arcVolts * estimatedAmps * 60f) / (1000f * effectiveSpeed)
 
-        // Voltage-to-wire-feed synergetic balance.
-        val synergeticV = DoorChart.synergeticVoltageForWfs(settings.wireFeedIpm)
-        val voltageMismatch = settings.voltage - synergeticV
-
-        // Travel angle (ideal push 5..18 deg) & work angle deviation.
         val workAngleError = abs(sample.workAngleDeg - jointType.idealWorkAngleDeg)
         val travelAnglePenalty = when {
-            sample.travelAngleDeg in 5f..18f -> 0f
-            sample.travelAngleDeg in -15f..25f -> 0.15f
+            sample.travelAngleDeg in -18f..20f -> 0f
+            sample.travelAngleDeg in -28f..28f -> 0.15f
             else -> 0.45f
         }
 
-        // Bead cross-section deposition volume scales with WFS / travelSpeed.
-        val depositionRatio = (settings.wireFeedIpm / recommendation.wfsIdealIpm) /
-            (effectiveSpeed / recommendation.travelSpeedIdealIpm)
-
-        val voltageSpreadFactor = (1.0f + voltageMismatch * 0.065f).coerceIn(0.75f, 1.38f)
+        val spreadFactor = (1.0f + mismatch * 0.065f).coerceIn(0.75f, 1.38f)
         val idealBaseWidthMm = when (thickness) {
             PlateThickness.SHEET_18GA -> 5.2f
             PlateThickness.PLATE_1_8 -> 7.4f
             PlateThickness.PLATE_1_4 -> 9.8f
         } * jointType.baseWidthMultiplier
 
-        val widthMm = (idealBaseWidthMm * kotlin.math.sqrt(depositionRatio.coerceIn(0.30f, 2.8f)) * voltageSpreadFactor)
+        val widthMm = (idealBaseWidthMm * kotlin.math.sqrt(depositionRatio.coerceIn(0.30f, 2.8f)) * spreadFactor)
             .coerceIn(2.8f, 18.0f)
 
-        // Cold settings or slow travel pile the bead tall; vertical-up adds gravity sag crown.
         val gravitySag = if (position == WeldPosition.VERTICAL_UP && effectiveSpeed < recommendation.travelSpeedMinIpm) {
             position.gravitySagFactor * (recommendation.travelSpeedMinIpm - effectiveSpeed) * 0.22f
         } else {
@@ -200,11 +207,10 @@ class WeldPhysicsEngine(
         }
         val heightMm = (
             (1.9f + 0.35f * (thickness.thicknessMm / 3.2f)) *
-                depositionRatio.coerceIn(0.35f, 2.6f) / voltageSpreadFactor +
+                depositionRatio.coerceIn(0.35f, 2.6f) / spreadFactor +
                 gravitySag
             ).coerceIn(0.6f, 7.5f)
 
-        // Penetration increases with amperage & proper stickout, drops if moving too fast or too cold.
         val targetHeatForPlate = when (thickness) {
             PlateThickness.SHEET_18GA -> 7.5f
             PlateThickness.PLATE_1_8 -> 16.0f
@@ -217,49 +223,44 @@ class WeldPhysicsEngine(
         val penetrationMm = (thickness.thicknessMm * 0.48f * heatRatio.coerceIn(0.25f, 2.4f) * stickoutPenFactor * anglePenFactor)
             .coerceIn(0.2f, thickness.thicknessMm * 1.25f)
 
-        // Defect physics
         val burnThrough = when (thickness) {
             PlateThickness.SHEET_18GA -> heatInputKjPerIn > 12.8f || penetrationMm > thickness.thicknessMm * 1.05f
             PlateThickness.PLATE_1_8 -> heatInputKjPerIn > 31.0f || penetrationMm > thickness.thicknessMm * 1.12f
             PlateThickness.PLATE_1_4 -> heatInputKjPerIn > 52.0f
         }
 
-        val gasPorosity = when {
-            settings.gasFlowCfh < 8f -> 0.95f
-            settings.gasFlowCfh < 15f -> ((15f - settings.gasFlowCfh) / 7f) * 0.75f
-            settings.gasFlowCfh > 38f -> ((settings.gasFlowCfh - 38f) / 10f) * 0.35f // Turbulent draft draws air
-            else -> 0f
+        // No gas cylinder: porosity forms when arc length / stickout is held too long (flux-shield breakdown).
+        val porosityThresholdMm = if (settings.process == WeldProcess.SMAW) 14.5f else 16.0f
+        val porosityLevel = if (stickout > porosityThresholdMm) {
+            ((stickout - porosityThresholdMm) / 5.5f).coerceIn(0f, 1.0f)
+        } else {
+            0f
         }
-        val stickoutPorosity = if (stickout > 16.5f) ((stickout - 16.5f) / 7.5f).coerceIn(0f, 0.7f) else 0f
-        val porosityLevel = max(gasPorosity, stickoutPorosity).coerceIn(0f, 1f)
 
-        // Undercut occurs from excessive voltage, excessive travel speed, or steep work-angle error.
         val rawUndercut =
-            max(0f, voltageMismatch - 1.3f) * 0.38f +
+            max(0f, mismatch - 1.3f) * 0.38f +
                 max(0f, effectiveSpeed - recommendation.travelSpeedMaxIpm) * 0.11f +
                 max(0f, workAngleError - 14f) * 0.032f
         val undercutMm = rawUndercut.coerceIn(0f, 2.5f)
 
-        // Cold lap / overlap occurs from cold voltage, slow piled-up travel, or vertical-up drip.
         val rawOverlap =
-            max(0f, -voltageMismatch - 1.2f) * 0.42f +
+            max(0f, -mismatch - 1.2f) * 0.42f +
                 max(0f, recommendation.travelSpeedMinIpm - effectiveSpeed) * 0.18f +
                 gravitySag * 0.85f
         val overlapMm = rawOverlap.coerceIn(0f, 2.8f)
         val coldLap = overlapMm > 0.95f || (heatRatio < 0.48f && heightMm > 2.4f)
 
-        // Spatter rises when voltage and WFS disagree, stickout is long, or gas is missing.
         val spatterLevel = (
-            abs(voltageMismatch) * 0.18f +
-                max(0f, stickout - 14.5f) * 0.05f +
+            abs(mismatch) * 0.18f +
+                max(0f, stickout - 14.0f) * 0.06f +
                 porosityLevel * 0.45f
             ).coerceIn(0f, 1f)
 
         val arcStability = (
             1.0f -
-                min(0.65f, abs(voltageMismatch) * 0.16f) -
+                min(0.65f, abs(mismatch) * 0.16f) -
                 porosityLevel * 0.38f -
-                max(0f, stickout - 15.5f) * 0.04f
+                max(0f, stickout - 15.0f) * 0.04f
             ).coerceIn(0.08f, 1.0f)
 
         ripplePhase += 0.55f + (recommendation.travelSpeedIdealIpm / effectiveSpeed).coerceIn(0.4f, 1.8f) * 0.35f
@@ -284,21 +285,27 @@ class WeldPhysicsEngine(
     }
 
     private fun buildTelemetry(sample: WeldInputSample, speedIpm: Float, active: Boolean): LiveArcTelemetry {
-        val synergeticV = DoorChart.synergeticVoltageForWfs(settings.wireFeedIpm)
-        val voltageMismatch = settings.voltage - synergeticV
-        val gasStarved = settings.gasFlowCfh < 15f
+        val mismatch = if (settings.process == WeldProcess.SMAW) {
+            ((settings.amperage - recommendation.smawAmpsIdeal) / 12.0f).coerceIn(-4.5f, 4.5f)
+        } else {
+            settings.voltage - DoorChart.synergeticVoltageForWfs(settings.wireFeedIpm)
+        }
+        val arcTooLong = sample.stickoutMm > (if (settings.process == WeldProcess.SMAW) 14.5f else 16.0f)
         val latest = _nodes.lastOrNull()
 
         val hint = when {
-            !active -> "Drag along the seam to weld."
-            gasStarved -> "Low gas! Check regulator."
+            !active -> "Follow the moving tile along the seam."
+            arcTooLong -> "Arc too long — tighten closer."
             latest?.burnThrough == true -> "Too hot — speed up!"
             speedIpm > 1f && speedIpm < recommendation.travelSpeedMinIpm * 0.88f -> "Too slow — speed up."
             speedIpm > recommendation.travelSpeedMaxIpm * 1.12f -> "Too fast — slow down."
             abs(sample.lateralOffsetMm) > 3.2f && weave == WeaveTechnique.STRINGER -> "Off seam — center back."
-            sample.stickoutMm > 15.5f -> "Stickout long — move closer."
-            abs(voltageMismatch) > 2.0f ->
-                if (voltageMismatch < 0) "Too cold — raise Volts." else "Too hot — lower Volts."
+            abs(mismatch) > 2.0f ->
+                if (settings.process == WeldProcess.SMAW) {
+                    if (mismatch < 0) "Too cold — raise Amps." else "Too hot — lower Amps."
+                } else {
+                    if (mismatch < 0) "Too cold — raise Volts." else "Too hot — lower Volts."
+                }
             else -> "Steady arc — keep pace."
         }
 
@@ -307,6 +314,7 @@ class WeldPhysicsEngine(
         return LiveArcTelemetry(
             isArcActive = active,
             isStylusActive = sample.isStylus,
+            process = settings.process,
             travelSpeedIpm = speedIpm,
             targetSpeedMinIpm = recommendation.travelSpeedMinIpm,
             targetSpeedMaxIpm = recommendation.travelSpeedMaxIpm,
@@ -316,8 +324,8 @@ class WeldPhysicsEngine(
             workAngleDeg = sample.workAngleDeg,
             heatInputKjPerIn = latest?.heatInputKjPerIn ?: 0f,
             arcStability = latest?.arcStability ?: 1f,
-            voltageMismatch = voltageMismatch,
-            gasStarved = gasStarved,
+            voltageMismatch = mismatch,
+            arcTooLong = arcTooLong,
             elapsedSec = elapsedSec,
             targetDurationSec = targetDurationSec,
             coachingHint = hint

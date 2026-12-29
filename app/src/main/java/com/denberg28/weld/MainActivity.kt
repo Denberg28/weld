@@ -1,5 +1,6 @@
 package com.denberg28.weld
 
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
 
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
@@ -168,6 +170,7 @@ private fun WeldAppRoot(
             profile = state.profile,
             nodes = controller.physicsEngine.nodes.toList(),
             telemetry = state.liveTelemetry,
+            onToggleSound = { controller.toggleSound() },
             onArcStart = { sample ->
                 val tel = controller.onArcStart(sample)
                 audioEngine.updateTelemetry(tel)

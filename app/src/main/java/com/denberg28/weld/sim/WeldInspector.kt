@@ -147,7 +147,7 @@ object WeldInspector {
                     type = DefectType.POROSITY,
                     severity = if (avgPorosity > 0.25f) DefectSeverity.CRITICAL else DefectSeverity.MAJOR,
                     locationMm = worstPorosityNode.seamMm,
-                    detail = "Gas porosity (${settings.gasFlowCfh.roundToInt()} CFH; target 20–30)."
+                    detail = "Porosity from long arc / stickout (keep under 1/2\")."
                 )
             )
         }
@@ -190,12 +190,17 @@ object WeldInspector {
 
         if (avgSpatter > 0.42f) {
             val worstSpatter = nodes.maxBy { it.spatterLevel }
+            val settingDetail = if (settings.process == com.denberg28.weld.model.WeldProcess.SMAW) {
+                "Amps (${settings.amperage.roundToInt()}A) or arc length off target."
+            } else {
+                "Volts (${"%.1f".format(settings.voltage)}V) mismatched with Wire (${settings.wireFeedIpm.roundToInt()} IPM)."
+            }
             defects.add(
                 WeldDefect(
                     type = DefectType.EXCESSIVE_SPATTER,
                     severity = DefectSeverity.MINOR,
                     locationMm = worstSpatter.seamMm,
-                    detail = "Volts (${"%.1f".format(settings.voltage)}V) mismatched with Wire (${settings.wireFeedIpm.roundToInt()} IPM)."
+                    detail = settingDetail
                 )
             )
         }

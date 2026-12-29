@@ -9,23 +9,26 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import com.denberg28.weld.model.LiveArcTelemetry
-import java.util.concurrent.atomic.AtomicBoolean
+import com.denberg28.weld.model.WeldProcess
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
-// Audio — Real-time procedural MIG welding arc sound synthesizer
-// Edit sampleRateHz, humHz, or crackle rates here to tune the "frying bacon" audio signature.
+// Audio — Real-time procedural SMAW (Stick) & MIG welding arc sound synthesizer
+// Uses native 44.1 kHz USAGE_MEDIA stream so weld audio plays clearly even when ringer is silent.
 class ArcSoundEngine {
 
-    private val sampleRateHz = 22050
-    private val running = AtomicBoolean(false)
+    private val sampleRateHz = 44100
+    private val activeToken = AtomicInteger(0)
+
     @Volatile private var enabled: Boolean = true
     @Volatile private var arcActive: Boolean = false
+    @Volatile private var process: WeldProcess = WeldProcess.MIG
     @Volatile private var arcStability: Float = 1f
     @Volatile private var voltageMismatch: Float = 0f
-    @Volatile private var gasStarved: Boolean = false
+    @Volatile private var arcTooLong: Boolean = false
+    @Volatile private var strikeTrigger: Boolean = false
 
     private var workerThread: Thread? = null
 
@@ -34,40 +37,56 @@ class ArcSoundEngine {
     }
 
     fun updateTelemetry(telemetry: LiveArcTelemetry) {
+        val wasActive = arcActive
         arcActive = telemetry.isArcActive
+        process = telemetry.process
         arcStability = telemetry.arcStability
         voltageMismatch = telemetry.voltageMismatch
-        gasStarved = telemetry.gasStarved
+        arcTooLong = telemetry.arcTooLong
+        if (!wasActive && telemetry.isArcActive) {
+            strikeTrigger = true
+        }
+        if (enabled && telemetry.isArcActive) {
+            ensureStarted()
+        }
     }
 
+    @Synchronized
     fun start() {
-        if (!running.compareAndSet(false, true)) return
-        workerThread = Thread({ runAudioLoop() }, "WeldArcAudio").apply {
+        ensureStarted()
+    }
+
+    @Synchronized
+    private fun ensureStarted() {
+        val current = workerThread
+        if (current != null && current.isAlive && activeToken.get() != 0) return
+        val token = activeToken.incrementAndGet()
+        workerThread = Thread({ runAudioLoop(token) }, "WeldArcAudio-$token").apply {
             isDaemon = true
             start()
         }
     }
 
+    @Synchronized
     fun stop() {
-        running.set(false)
+        activeToken.incrementAndGet()
         arcActive = false
-        workerThread?.interrupt()
         workerThread = null
     }
 
-    private fun runAudioLoop() {
+    private fun runAudioLoop(myToken: Int) {
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRateHz,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(1024)
+        ).coerceAtLeast(2048)
 
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 .setAudioFormat(
@@ -81,69 +100,101 @@ class ArcSoundEngine {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
         } catch (_: Throwable) {
-            running.set(false)
             return
         }
 
-        val chunkSamples = 512
+        val chunkSamples = 1024
         val pcm = ShortArray(chunkSamples)
-        var phaseHum = 0.0
+        var phase60 = 0.0
+        var phase120 = 0.0
         var envelope = 0f
         var popDecay = 0f
+        var strikeDecay = 0f
         var samplesUntilPop = 0
-        val rng = Random(42)
+        var lpFilter = 0f
+        val rng = Random(System.nanoTime())
 
         try {
             track.play()
-            while (running.get() && !Thread.currentThread().isInterrupted) {
-                val targetEnv = if (enabled && arcActive) 1.0f else 0.0f
+            while (activeToken.get() == myToken && !Thread.currentThread().isInterrupted) {
+                val isPlayingArc = enabled && arcActive
+                val targetEnv = if (isPlayingArc) 1.0f else 0.0f
+                val isSmaw = process == WeldProcess.SMAW
                 val stability = arcStability
                 val mismatch = voltageMismatch
-                val lowGas = gasStarved
+                val longArc = arcTooLong
 
-                // Short-circuit pop cadence: crisp 85–110 Hz in sweet spot, slow 22 Hz when stubbing cold.
-                val meanPopIntervalSamples = when {
-                    mismatch < -1.5f -> (sampleRateHz / 24f).toInt()
-                    lowGas || mismatch > 1.8f -> (sampleRateHz / 48f).toInt()
-                    else -> (sampleRateHz / (88f + stability * 22f)).toInt()
-                }.coerceAtLeast(120)
+                if (strikeTrigger && isPlayingArc) {
+                    strikeTrigger = false
+                    strikeDecay = 1.0f
+                }
+
+                // Pop/crackle rate: crisp high-rate "frying bacon" for MIG, deeper sizzle for SMAW.
+                val meanPopHz = when {
+                    mismatch < -1.5f -> 22f // Cold stubbing / rod sticking
+                    longArc || mismatch > 1.8f -> 44f // Harsh erratic spatter
+                    isSmaw -> 64f + stability * 18f // SMAW stick steady sizzle
+                    else -> 92f + stability * 28f // MIG crisp short-circuit fry
+                }
+                val meanPopInterval = (sampleRateHz / meanPopHz).toInt().coerceAtLeast(180)
 
                 for (i in 0 until chunkSamples) {
-                    envelope += (targetEnv - envelope) * 0.015f
-                    if (envelope < 0.002f) {
+                    val attackRate = if (targetEnv > envelope) 0.03f else 0.008f
+                    envelope += (targetEnv - envelope) * attackRate
+                    if (envelope < 0.0015f) {
                         pcm[i] = 0
                         continue
                     }
 
-                    // 120 Hz transformer hum
-                    phaseHum += (2.0 * PI * 120.0) / sampleRateHz
-                    if (phaseHum > 2.0 * PI) phaseHum -= 2.0 * PI
-                    val hum = sin(phaseHum).toFloat() * 0.12f
+                    // Transformer buzz (60 Hz + 120 Hz harmonic — deeper on SMAW stick)
+                    phase60 += (2.0 * PI * 60.0) / sampleRateHz
+                    phase120 += (2.0 * PI * 120.0) / sampleRateHz
+                    if (phase60 > 2.0 * PI) phase60 -= 2.0 * PI
+                    if (phase120 > 2.0 * PI) phase120 -= 2.0 * PI
+                    val hum = if (isSmaw) {
+                        sin(phase60).toFloat() * 0.22f + sin(phase120).toFloat() * 0.20f
+                    } else {
+                        sin(phase120).toFloat() * 0.16f
+                    }
 
-                    // Broadband arc plasma hiss
-                    val hissGain = if (lowGas || mismatch > 1.6f) 0.34f else 0.22f
-                    val hiss = (rng.nextFloat() * 2f - 1f) * hissGain
+                    // Filtered broadband plasma hiss
+                    val white = rng.nextFloat() * 2f - 1f
+                    lpFilter += (white - lpFilter) * (if (isSmaw) 0.35f else 0.55f)
+                    val hissGain = if (longArc || mismatch > 1.6f) 0.42f else 0.28f
+                    val hiss = (white * 0.55f + lpFilter * 0.45f) * hissGain
 
-                    // Short-circuit "frying bacon" crackle impulse
+                    // Welding crackle / frying bacon impulses
                     samplesUntilPop--
                     if (samplesUntilPop <= 0) {
-                        val jitter = if (stability > 0.7f) 0.35f else 0.75f
+                        val jitter = if (stability > 0.7f) 0.38f else 0.80f
                         val scale = (1f - jitter * 0.5f) + rng.nextFloat() * jitter
-                        samplesUntilPop = (meanPopIntervalSamples * scale).toInt().coerceAtLeast(80)
-                        popDecay = if (lowGas) 0.95f else (0.55f + (1f - stability) * 0.35f)
+                        samplesUntilPop = (meanPopInterval * scale).toInt().coerceAtLeast(120)
+                        popDecay = if (longArc) 1.0f else (0.68f + (1f - stability) * 0.32f)
                     }
-                    val crackle = (rng.nextFloat() * 2f - 1f) * popDecay * 0.65f
-                    popDecay *= if (mismatch < -1.5f) 0.985f else 0.945f
+                    val crackle = (rng.nextFloat() * 2f - 1f) * popDecay * 0.78f
+                    popDecay *= if (mismatch < -1.5f) 0.992f else 0.968f
 
-                    val mixed = ((hum + hiss + crackle) * envelope * 0.68f).coerceIn(-0.98f, 0.98f)
-                    pcm[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
+                    // Initial electric arc-strike pop on touchdown
+                    val strike = if (strikeDecay > 0.01f) {
+                        strikeDecay *= 0.9982f
+                        (rng.nextFloat() * 2f - 1f) * strikeDecay * 0.90f
+                    } else {
+                        0f
+                    }
+
+                    val raw = (hum + hiss + crackle + strike) * envelope * 0.92f
+                    // Soft-clipping limiter keeps phone speaker output loud and punchy without harsh clipping.
+                    val shaped = (raw / (1f + kotlin.math.abs(raw) * 0.35f)).coerceIn(-0.98f, 0.98f)
+                    pcm[i] = (shaped * Short.MAX_VALUE).toInt().toShort()
                 }
-                track.write(pcm, 0, chunkSamples)
+                track.write(pcm, 0, chunkSamples, AudioTrack.WRITE_BLOCKING)
             }
         } catch (_: Throwable) {
             // Audio hardware interrupted or detached; exit cleanly.
         } finally {
             try {
+                track.pause()
+                track.flush()
                 track.stop()
                 track.release()
             } catch (_: Throwable) {

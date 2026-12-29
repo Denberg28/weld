@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
@@ -48,6 +50,7 @@ import com.denberg28.weld.model.BeadNode
 import com.denberg28.weld.model.LiveArcTelemetry
 import com.denberg28.weld.model.PlayerProfile
 import com.denberg28.weld.model.WeldInputSample
+import com.denberg28.weld.model.WeldProcess
 import com.denberg28.weld.sim.DoorChart
 import com.denberg28.weld.ui.components.WeldCanvasView
 import com.denberg28.weld.ui.state.SessionConfig
@@ -62,6 +65,7 @@ fun WeldSessionScreen(
     profile: PlayerProfile,
     nodes: List<BeadNode>,
     telemetry: LiveArcTelemetry,
+    onToggleSound: () -> Unit,
     onArcStart: (WeldInputSample) -> Unit,
     onArcStep: (WeldInputSample) -> Unit,
     onArcStop: () -> Unit,
@@ -85,12 +89,18 @@ fun WeldSessionScreen(
     val paceDelta = userFrac - pacerFrac
 
     val (paceLabel, paceColor) = when {
-        telemetry.gasStarved -> "LOW GAS" to WeldColors.DefectCrimson
+        telemetry.arcTooLong -> "LONG ARC" to WeldColors.DefectCrimson
         !telemetry.isArcActive && nodes.isEmpty() -> "FOLLOW TILE" to WeldColors.RoyalBlue
         pacerFrac >= 0.99f && userFrac >= 0.85f -> "HOLD 0.3s" to WeldColors.SafeEmerald
         abs(paceDelta) <= 0.12f -> "ON PACE" to WeldColors.SafeEmerald
         paceDelta > 0.12f -> "TOO FAST" to WeldColors.MoltenAmber
         else -> "TOO SLOW" to WeldColors.DefectCrimson
+    }
+
+    val machineSummary = if (config.settings.process == WeldProcess.SMAW) {
+        "SMAW • ${config.settings.amperage.roundToInt()}A • ${config.settings.electrode.code}"
+    } else {
+        "MIG • ${"%.1f".format(config.settings.voltage)}V • ${DoorChart.formatWfs(config.settings.wireFeedIpm, profile.unitSystem)}"
     }
 
     Column(
@@ -118,7 +128,7 @@ fun WeldSessionScreen(
                         color = WeldColors.DarkBlue
                     )
                     Text(
-                        text = "${"%.1f".format(config.settings.voltage)}V • ${DoorChart.formatWfs(config.settings.wireFeedIpm, profile.unitSystem)}",
+                        text = machineSummary,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         color = WeldColors.TextSecondary
@@ -129,6 +139,21 @@ fun WeldSessionScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (profile.soundEnabled) WeldColors.ElevatedSteel else WeldColors.CardSteel)
+                        .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(8.dp))
+                        .clickable { onToggleSound() }
+                        .padding(horizontal = 7.dp, vertical = 5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (profile.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = "Sound",
+                        tint = if (profile.soundEnabled) WeldColors.DarkBlue else WeldColors.TextMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
                 if (!telemetry.isStylusActive) {
                     Row(
                         modifier = Modifier

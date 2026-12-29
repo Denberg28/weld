@@ -9,6 +9,7 @@ import com.denberg28.weld.model.PlateThickness
 import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldInputSample
 import com.denberg28.weld.model.WeldPosition
+import com.denberg28.weld.model.WeldProcess
 import com.denberg28.weld.sim.DoorChart
 import com.denberg28.weld.sim.WeldInspector
 import com.denberg28.weld.sim.WeldPhysicsEngine
@@ -22,9 +23,10 @@ class WeldInspectorTest {
     private fun simulateBead(
         thickness: PlateThickness = PlateThickness.PLATE_1_8,
         joint: JointType = JointType.BEAD_ON_PLATE,
-        settings: MachineSettings = MachineSettings(18.5f, 245f, 25f),
+        settings: MachineSettings = MachineSettings(process = WeldProcess.MIG, voltage = 18.5f, wireFeedIpm = 245f),
         speedIpm: Float = 11.0f,
         lateralMm: Float = 0f,
+        stickoutMm: Float = 11f,
         seamEndMm: Float = 120f
     ): WeldPhysicsEngine {
         val engine = WeldPhysicsEngine(
@@ -40,14 +42,14 @@ class WeldInspectorTest {
         val stepMs = ((stepMm / mmPerSec) * 1000f).toLong().coerceAtLeast(10L)
         var t = 1000L
         var x = 0f
-        engine.startArc(WeldInputSample(t, x, lateralMm, 12f, joint.idealWorkAngleDeg, 11f))
+        engine.startArc(WeldInputSample(t, x, lateralMm, 12f, joint.idealWorkAngleDeg, stickoutMm))
         while (x < seamEndMm) {
             x = (x + stepMm).coerceAtMost(seamEndMm)
             t += stepMs
-            engine.stepArc(WeldInputSample(t, x, lateralMm, 12f, joint.idealWorkAngleDeg, 11f))
+            engine.stepArc(WeldInputSample(t, x, lateralMm, 12f, joint.idealWorkAngleDeg, stickoutMm))
         }
         t += 300L
-        engine.stepArc(WeldInputSample(t, seamEndMm, lateralMm, 12f, joint.idealWorkAngleDeg, 11f))
+        engine.stepArc(WeldInputSample(t, seamEndMm, lateralMm, 12f, joint.idealWorkAngleDeg, stickoutMm))
         engine.stopArc()
         return engine
     }
@@ -55,7 +57,7 @@ class WeldInspectorTest {
     @Test
     fun cleanIdealBeadPassesStrictAwsStandardWithThreeStars() {
         val rec = DoorChart.recommend(PlateThickness.PLATE_1_8)
-        val settings = MachineSettings(rec.voltageIdeal, rec.wfsIdealIpm, 25f)
+        val settings = MachineSettings(process = WeldProcess.MIG, voltage = rec.voltageIdeal, wireFeedIpm = rec.wfsIdealIpm)
         val engine = simulateBead(settings = settings, speedIpm = rec.travelSpeedIdealIpm)
 
         val report = WeldInspector.inspect(
@@ -77,9 +79,31 @@ class WeldInspectorTest {
     }
 
     @Test
-    fun lowGasWeldFailsWithCriticalPorosityDefect() {
-        val settings = MachineSettings(18.5f, 245f, gasFlowCfh = 3f)
-        val engine = simulateBead(settings = settings, speedIpm = 11.0f)
+    fun cleanIdealSmawStickBeadPassesAwsStandard() {
+        val rec = DoorChart.recommend(PlateThickness.PLATE_1_8)
+        val settings = MachineSettings(process = WeldProcess.SMAW, amperage = rec.smawAmpsIdeal)
+        val engine = simulateBead(settings = settings, speedIpm = rec.travelSpeedIdealIpm)
+
+        val report = WeldInspector.inspect(
+            nodes = engine.nodes,
+            jointType = JointType.BEAD_ON_PLATE,
+            thickness = PlateThickness.PLATE_1_8,
+            position = WeldPosition.FLAT,
+            weave = WeaveTechnique.STRINGER,
+            standard = InspectionStandard.AWS_D1_1,
+            settings = settings,
+            seamLengthMm = 120f,
+            hasCraterFill = engine.hasCraterFill
+        )
+
+        assertTrue("Expected ideal SMAW weld to pass AWS standard, score=${report.score}", report.passed)
+        assertEquals(3, report.stars)
+    }
+
+    @Test
+    fun longArcWeldFailsWithCriticalPorosityDefect() {
+        val settings = MachineSettings(process = WeldProcess.SMAW, amperage = 100f)
+        val engine = simulateBead(settings = settings, speedIpm = 11.0f, stickoutMm = 20f)
 
         val report = WeldInspector.inspect(
             nodes = engine.nodes,
@@ -93,7 +117,7 @@ class WeldInspectorTest {
             hasCraterFill = engine.hasCraterFill
         )
 
-        assertFalse("Gas-starved porous weld must fail inspection", report.passed)
+        assertFalse("Long-arc porous weld must fail inspection", report.passed)
         assertEquals(0, report.stars)
         assertTrue(report.defects.any { it.type == DefectType.POROSITY && it.severity == DefectSeverity.CRITICAL })
     }

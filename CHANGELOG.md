@@ -2,6 +2,12 @@
 
 All notable changes to **Weld** (`com.denberg28.weld`) are documented in this file.
 
+## [0.1.0-rc.5] — 2026-12-29 (Test Candidate / Prerelease)
+
+### Changed
+- **SMAW (Stick) & Gasless MIG Machine Controls (No Gas)**: Removed shielding-gas CFH controls everywhere and added a clean **MIG / SMAW** machine switcher (`Volts` + `Wire` for MIG; `Amps` + `Electrode E6011/E6013/E7018` for SMAW; `Shade` for both) across Setup, Door Chart, Physics, Inspection, Safety, and Career Drills.
+- **Upgraded Procedural Welding Sound (`ArcSoundEngine`)**: Switched to native `44.1 kHz` `USAGE_MEDIA` (`STREAM_MUSIC`) with self-healing arc-strike restart, distinct MIG "frying bacon" crackle vs. SMAW 60/120 Hz stick-arc sizzle, crisp arc-strike snap, soft-clipped loudness, and a 1-tap audio toggle right in the welding booth header so sound plays clearly even when the phone ringer is in silent/vibrate mode.
+
 ## [0.1.0-rc.4] — 2026-12-29 (Test Candidate / Prerelease)
 
 ### Added

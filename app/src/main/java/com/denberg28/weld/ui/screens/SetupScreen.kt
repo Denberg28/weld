@@ -2,7 +2,9 @@ package com.denberg28.weld.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,9 +49,11 @@ import androidx.compose.ui.unit.sp
 import com.denberg28.weld.model.InspectionStandard
 import com.denberg28.weld.model.JointType
 import com.denberg28.weld.model.PlateThickness
+import com.denberg28.weld.model.StickElectrode
 import com.denberg28.weld.model.UnitSystem
 import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldPosition
+import com.denberg28.weld.model.WeldProcess
 import com.denberg28.weld.sim.DoorChart
 import com.denberg28.weld.ui.components.DoorChartDialog
 import com.denberg28.weld.ui.state.SessionConfig
@@ -57,7 +61,7 @@ import com.denberg28.weld.ui.theme.WeldColors
 import com.denberg28.weld.ui.theme.WeldSpacing
 import kotlin.math.roundToInt
 
-// UI — Simplified Machine & Coupon Setup Screen
+// UI — Simplified White & Dark Blue Machine Setup (SMAW Stick & Gasless MIG only; no gas)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
@@ -71,9 +75,11 @@ fun SetupScreen(
     var showDoorChart by remember { mutableStateOf(false) }
     val isCareer = config.level != null
     val machineLocked = config.level?.machineLocked == true
+    val process = config.settings.process
 
     if (showDoorChart) {
         DoorChartDialog(
+            process = process,
             currentThickness = config.thickness,
             currentJoint = config.jointType,
             currentPosition = config.position,
@@ -105,7 +111,7 @@ fun SetupScreen(
                     val targetSec = DoorChart.targetDurationSeconds(config.seamLengthMm, config.thickness, config.jointType, config.position)
                     Text(config.level?.title ?: "Practice Setup", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${config.jointType.shortTitle} • ${config.position.code} • ${"%.1f".format(targetSec)}s",
+                        "${process.shortLabel} • ${config.jointType.shortTitle} • ${"%.1f".format(targetSec)}s",
                         fontSize = 12.sp,
                         color = WeldColors.TextSecondary
                     )
@@ -142,6 +148,7 @@ fun SetupScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(WeldColors.CardSteel)
+                    .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(12.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -200,50 +207,127 @@ fun SetupScreen(
             }
         }
 
-        // Machine controls
+        // Machine controls: SMAW (Stick) & MIG (Flux Wire) — No Gas
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(WeldColors.CardSteel)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(12.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = if (machineLocked) "MACHINE (PRE-SET)" else "MACHINE",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = WeldColors.ArcOrange
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (machineLocked) "MACHINE (PRE-SET)" else "MACHINE",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = WeldColors.DarkBlue
+                )
+                Text(
+                    text = "NO GAS",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = WeldColors.TextMuted
+                )
+            }
 
-            MachineSlider(
-                label = "Volts",
-                valueText = "${"%.1f".format(config.settings.voltage)} V",
-                value = config.settings.voltage,
-                range = 13.5f..24.5f,
-                enabled = !machineLocked,
-                onChange = { v -> onUpdateConfig { it.copy(settings = it.settings.copy(voltage = (v * 10f).roundToInt() / 10f)) } }
-            )
+            // Clean SMAW / MIG Process Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(WeldColors.ElevatedSteel)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                WeldProcess.entries.forEach { mode ->
+                    val selected = process == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) WeldColors.DarkBlue else Color.Transparent)
+                            .clickable(enabled = !machineLocked) {
+                                onUpdateConfig { it.copy(settings = it.settings.copy(process = mode)) }
+                            }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.title,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) Color.White else WeldColors.DarkBlue
+                        )
+                    }
+                }
+            }
 
-            MachineSlider(
-                label = "Wire",
-                valueText = DoorChart.formatWfs(config.settings.wireFeedIpm, units),
-                value = config.settings.wireFeedIpm,
-                range = 100f..400f,
-                enabled = !machineLocked,
-                onChange = { wfs -> onUpdateConfig { it.copy(settings = it.settings.copy(wireFeedIpm = (wfs / 5f).roundToInt() * 5f)) } }
-            )
+            if (process == WeldProcess.MIG) {
+                MachineSlider(
+                    label = "Volts",
+                    valueText = "${"%.1f".format(config.settings.voltage)} V",
+                    value = config.settings.voltage,
+                    range = 13.5f..24.5f,
+                    enabled = !machineLocked,
+                    onChange = { v -> onUpdateConfig { it.copy(settings = it.settings.copy(voltage = (v * 10f).roundToInt() / 10f)) } }
+                )
 
-            val gasWarn = config.settings.gasFlowCfh < 15f
-            MachineSlider(
-                label = if (gasWarn) "Gas (LOW)" else "Gas",
-                valueText = DoorChart.formatGas(config.settings.gasFlowCfh, units),
-                value = config.settings.gasFlowCfh,
-                range = 0f..40f,
-                enabled = !machineLocked,
-                warn = gasWarn,
-                onChange = { gas -> onUpdateConfig { it.copy(settings = it.settings.copy(gasFlowCfh = gas.roundToInt().toFloat())) } }
-            )
+                MachineSlider(
+                    label = "Wire",
+                    valueText = DoorChart.formatWfs(config.settings.wireFeedIpm, units),
+                    value = config.settings.wireFeedIpm,
+                    range = 100f..400f,
+                    enabled = !machineLocked,
+                    onChange = { wfs -> onUpdateConfig { it.copy(settings = it.settings.copy(wireFeedIpm = (wfs / 5f).roundToInt() * 5f)) } }
+                )
+            } else {
+                MachineSlider(
+                    label = "Amps",
+                    valueText = "${config.settings.amperage.roundToInt()} A",
+                    value = config.settings.amperage,
+                    range = 45f..190f,
+                    enabled = !machineLocked,
+                    onChange = { a -> onUpdateConfig { it.copy(settings = it.settings.copy(amperage = (a / 5f).roundToInt() * 5f)) } }
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Electrode", fontSize = 13.sp, color = WeldColors.TextPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StickElectrode.entries.forEach { rod ->
+                            val selected = config.settings.electrode == rod
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) WeldColors.DarkBlue else WeldColors.ElevatedSteel)
+                                    .clickable(enabled = !machineLocked) {
+                                        onUpdateConfig { it.copy(settings = it.settings.copy(electrode = rod)) }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${rod.code} ${rod.diameter}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else WeldColors.DarkBlue
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             MachineSlider(
                 label = "Shade",
@@ -260,7 +344,7 @@ fun SetupScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = WeldColors.ArcOrange)
+            colors = ButtonDefaults.buttonColors(containerColor = WeldColors.DarkBlue, contentColor = Color.White)
         ) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(6.dp))
@@ -276,18 +360,17 @@ private fun MachineSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     enabled: Boolean,
-    warn: Boolean = false,
     onChange: (Float) -> Unit
 ) {
     Column {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, fontSize = 13.sp, color = if (warn) WeldColors.DefectCrimson else WeldColors.TextPrimary)
+            Text(label, fontSize = 13.sp, color = WeldColors.TextPrimary)
             Text(
                 text = valueText,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
-                color = if (warn) WeldColors.DefectCrimson else WeldColors.ArcOrange
+                color = WeldColors.DarkBlue
             )
         }
         Slider(
@@ -297,8 +380,8 @@ private fun MachineSlider(
             enabled = enabled,
             modifier = Modifier.height(32.dp),
             colors = SliderDefaults.colors(
-                thumbColor = if (warn) WeldColors.DefectCrimson else WeldColors.ArcOrange,
-                activeTrackColor = if (warn) WeldColors.DefectCrimson else WeldColors.ArcOrange,
+                thumbColor = WeldColors.DarkBlue,
+                activeTrackColor = WeldColors.DarkBlue,
                 inactiveTrackColor = WeldColors.ElevatedSteel
             )
         )

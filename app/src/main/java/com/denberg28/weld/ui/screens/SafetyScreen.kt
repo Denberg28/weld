@@ -43,7 +43,7 @@ fun SafetyScreen(
         "Eyes & Face" to "Wear an ANSI Z87.1 auto-darkening helmet (Shade 10–13) plus safety glasses underneath.",
         "Gloves & Clothing" to "Wear dry leather gloves, FR cotton/leather jacket, and boots. No synthetic fabrics.",
         "Fumes" to "Stay out of the fume plume and use exhaust ventilation or an appropriate respirator.",
-        "Fire & Shock" to "Clear combustibles, keep a fire extinguisher nearby, stay dry, and chain gas cylinders upright.",
+        "Fire & Shock" to "Clear combustibles, keep a fire extinguisher nearby, stay dry, and inspect leads, stinger, and ground clamp before striking an arc.",
         "Practice Only" to "Weld is a simplified simulator — not AWS/ISO certification and not a substitute for real instruction or a WPS."
     )
 
