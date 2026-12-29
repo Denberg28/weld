@@ -2,6 +2,20 @@
 
 All notable changes to **Weld** (`com.denberg28.weld`) are documented in this file.
 
+## [0.1.0-rc.4] — 2026-12-29 (Test Candidate / Prerelease)
+
+### Added
+- **Piano-Tile Rhythm Path & Seconds Indicator**: Added live elapsed vs. target duration timer (`s`), vertical full-height Piano-Tile weld corridor with 2-second rhythm beat bars, exact Stringer/Whip-Pause/C-Weave path line, and a moving target pace tile that tracks required travel speed (`ON PACE`, `TOO FAST`, `TOO SLOW`, `HOLD 0.3s`).
+- **Enlarged Weld Path & Finger Sightline Offset**: Doubled visual bead scale in a tall vertical portrait lane and added a `42 dp` upward touch offset (with finger-pad sightline) in Touch mode so your finger never hides the puddle or weld path (Stylus/Pen remains exact `0 dp` offset).
+
+### Changed
+- **White & Dark Blue Base Theme**: Switched the entire app to a clean White (`#F5F8FC` / `#FFFFFF`) and Dark Blue (`#0F264C` / `#1D4ED8`) palette with a high-contrast Dark Navy welding plate viewport.
+- **Simplified Welding Booth**: Collapsed Stickout/Angle sliders behind a 1-tap `Adjust` button in the top bar so the welding lane fills the screen.
+
+### Fixed
+- **120 Hz Touchscreen False Burn-Through Bug**: Fixed sub-millimeter `ACTION_MOVE` dwell accumulation in `WeldPhysicsEngine` that inflated stationary dwell time on real high-refresh Android touchscreens and falsely flagged normal beads as black burn-through. Added 120 Hz regression unit test.
+- **Android 15 Edge-to-Edge System Bar Overlap**: Added `Modifier.safeDrawingPadding()` and light status/navigation bar appearance in `MainActivity` so clock/battery icons and bottom navigation buttons no longer overlap app controls.
+
 ## [0.1.0-rc.3] — 2026-12-29 (Test Candidate / Prerelease)
 
 ### Added

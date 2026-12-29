@@ -150,4 +150,44 @@ class WeldPhysicsEngineTest {
         assertEquals(0, engine.nodes.size)
         assertFalse(engine.hasCraterFill)
     }
+
+    @Test
+    fun highFrequency120HzTouchDragDoesNotFalseBurnThrough() {
+        // Regression for real 120 Hz Android touchscreens sending sub-mm steps every ~8 ms.
+        val rec = DoorChart.recommend(PlateThickness.PLATE_1_4, JointType.V_GROOVE, WeldPosition.FLAT)
+        val engine = WeldPhysicsEngine(
+            jointType = JointType.V_GROOVE,
+            thickness = PlateThickness.PLATE_1_4,
+            position = WeldPosition.FLAT,
+            weave = WeaveTechnique.C_WEAVE,
+            seamLengthMm = 120f,
+            rawSettings = MachineSettings(rec.voltageIdeal, rec.wfsIdealIpm, 25f)
+        )
+
+        val targetSec = engine.targetDurationSec
+        assertTrue("Target duration should be realistic (10..40s), was $targetSec", targetSec in 10f..40f)
+
+        val dtMs = 8L
+        val totalSteps = ((targetSec * 1000f) / dtMs).toInt()
+        val mmPerStep = 120f / totalSteps
+        var t = 1000L
+        var x = 0f
+
+        engine.startArc(WeldInputSample(t, x, 0f, 12f, 90f, 11f))
+        for (i in 1..totalSteps) {
+            t += dtMs
+            x = (i * mmPerStep).coerceAtMost(120f)
+            val lat = DoorChart.targetLateralMmAtProgress(x / 120f, WeaveTechnique.C_WEAVE)
+            engine.stepArc(WeldInputSample(t, x, lat, 12f, 90f, 11f))
+        }
+        engine.stopArc()
+
+        assertTrue("Expected full bead deposited", engine.nodes.size >= 40)
+        assertFalse("120 Hz steady drag must NOT false-trigger burn-through", engine.nodes.any { it.burnThrough })
+        val avgSpeed = engine.nodes.map { it.travelSpeedIpm }.average().toFloat()
+        assertTrue(
+            "Average speed ($avgSpeed IPM) should track ideal (${rec.travelSpeedIdealIpm} IPM)",
+            kotlin.math.abs(avgSpeed - rec.travelSpeedIdealIpm) < 2.2f
+        )
+    }
 }

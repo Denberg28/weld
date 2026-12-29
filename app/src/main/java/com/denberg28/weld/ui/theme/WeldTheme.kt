@@ -2,7 +2,7 @@ package com.denberg28.weld.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -11,39 +11,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// UI — Theme colors
-// Edit these hex values to restyle the app's industrial shop palette.
-// Verify text contrast (>= 4.5:1) against BgSteel and CardSteel after any color change.
+// UI — Theme colors (White & Dark Blue base theme)
+// Edit these hex values to restyle the app palette; keep >= 4.5:1 text contrast on white surfaces.
 object WeldColors {
-    val BgSteel = Color(0xFF0D1117)
-    val CardSteel = Color(0xFF161C24)
-    val ElevatedSteel = Color(0xFF202936)
-    val BorderSteel = Color(0xFF2F3B4C)
+    val BgSteel = Color(0xFFF5F8FC)          // Clean off-white screen background
+    val CardSteel = Color(0xFFFFFFFF)        // Pure white cards
+    val ElevatedSteel = Color(0xFFE7EFFA)    // Soft blue surface tint
+    val BorderSteel = Color(0xFFCCD8E8)      // Crisp light-navy border
 
-    val ArcOrange = Color(0xFFFF8A1F)
-    val MoltenAmber = Color(0xFFFFB703)
-    val CoinGold = Color(0xFFFACC15)
-    val SafeEmerald = Color(0xFF34D399)
-    val InfoCobalt = Color(0xFF38BDF8)
-    val DefectCrimson = Color(0xFFF87171)
+    val DarkBlue = Color(0xFF0F264C)         // Primary deep dark blue
+    val RoyalBlue = Color(0xFF1D4ED8)        // Interactive cobalt accent
+    val PlateNavy = Color(0xFF102442)        // Dark navy steel coupon viewport
 
-    val TextPrimary = Color(0xFFF3F6FA)
-    val TextSecondary = Color(0xFFA7B4C5)
-    val TextMuted = Color(0xFF6F7E92)
+    // Semantic accents (ArcOrange aliased to DarkBlue so primary buttons & dials stay White/Dark Blue)
+    val ArcOrange = DarkBlue
+    val MoltenAmber = Color(0xFFD97706)
+    val CoinGold = Color(0xFFB45309)
+    val SafeEmerald = Color(0xFF0D9468)
+    val InfoCobalt = RoyalBlue
+    val DefectCrimson = Color(0xFFDC2626)
+
+    val TextPrimary = Color(0xFF0A1D38)      // Deep dark-blue body & heading text
+    val TextSecondary = Color(0xFF476082)    // Muted slate-blue secondary text
+    val TextMuted = Color(0xFF7086A3)        // Captions & micro labels
 }
 
 // UI — Spacing (padding inside containers; gap between sibling elements)
-// Edit these dp constants to tighten or loosen layout rhythm globally.
 object WeldSpacing {
     val ScreenPadding = 16.dp
     val CardPadding = 14.dp
-    val SectionGap = 14.dp
+    val SectionGap = 12.dp
     val ItemGap = 8.dp
     val CardRadius = 14.dp
 }
 
 // UI — Typography (size and weight hierarchy)
-// Edit font sizes/weights here to adjust readability across phone screen sizes.
 private val WeldTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -82,12 +84,13 @@ private val WeldTypography = Typography(
     )
 )
 
-private val WeldDarkColorScheme = darkColorScheme(
-    primary = WeldColors.ArcOrange,
-    onPrimary = Color(0xFF140B02),
-    secondary = WeldColors.InfoCobalt,
-    onSecondary = Color(0xFF04141F),
+private val WeldLightColorScheme = lightColorScheme(
+    primary = WeldColors.DarkBlue,
+    onPrimary = Color.White,
+    secondary = WeldColors.RoyalBlue,
+    onSecondary = Color.White,
     tertiary = WeldColors.SafeEmerald,
+    onTertiary = Color.White,
     background = WeldColors.BgSteel,
     onBackground = WeldColors.TextPrimary,
     surface = WeldColors.CardSteel,
@@ -95,13 +98,14 @@ private val WeldDarkColorScheme = darkColorScheme(
     surfaceVariant = WeldColors.ElevatedSteel,
     onSurfaceVariant = WeldColors.TextSecondary,
     error = WeldColors.DefectCrimson,
+    onError = Color.White,
     outline = WeldColors.BorderSteel
 )
 
 @Composable
 fun WeldTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = WeldDarkColorScheme,
+        colorScheme = WeldLightColorScheme,
         typography = WeldTypography,
         content = content
     )

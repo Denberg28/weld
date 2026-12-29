@@ -131,37 +131,36 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2B1B12))
-                    .border(1.dp, WeldColors.ArcOrange, RoundedCornerShape(10.dp))
+                    .background(WeldColors.ElevatedSteel)
+                    .border(1.dp, WeldColors.DarkBlue, RoundedCornerShape(10.dp))
                     .clickable { onNavigate(WeldDestination.SAFETY) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.HealthAndSafety, contentDescription = null, tint = WeldColors.ArcOrange, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.HealthAndSafety, contentDescription = null, tint = WeldColors.DarkBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Review Shop PPE & Safety Guide",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = WeldColors.TextPrimary
+                    color = WeldColors.DarkBlue
                 )
             }
         }
 
-        // Daily Drill Hero Card
+        // Daily Drill Hero Card (Dark Blue card with crisp white text)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(WeldSpacing.CardRadius))
-                .background(WeldColors.CardSteel)
-                .border(1.5.dp, if (dailyDone) WeldColors.SafeEmerald else WeldColors.ArcOrange, RoundedCornerShape(WeldSpacing.CardRadius))
-                .padding(14.dp)
+                .background(WeldColors.DarkBlue)
+                .padding(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.LocalFireDepartment,
                     contentDescription = null,
-                    tint = if (dailyDone) WeldColors.SafeEmerald else WeldColors.ArcOrange,
+                    tint = if (dailyDone) Color(0xFF6EE7B7) else Color(0xFF93C5FD),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -170,17 +169,20 @@ fun HomeScreen(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (dailyDone) WeldColors.SafeEmerald else WeldColors.ArcOrange
+                    color = if (dailyDone) Color(0xFF6EE7B7) else Color(0xFF93C5FD)
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Text(dailyLevel.title, style = MaterialTheme.typography.titleLarge)
-            Text(dailyLevel.subtitle, fontSize = 12.sp, color = WeldColors.TextSecondary)
-            Spacer(Modifier.height(10.dp))
+            Text(dailyLevel.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text(dailyLevel.subtitle, fontSize = 12.sp, color = Color(0xFFCBD5E1))
+            Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onOpenDaily,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = WeldColors.ArcOrange)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = WeldColors.DarkBlue
+                )
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(6.dp))

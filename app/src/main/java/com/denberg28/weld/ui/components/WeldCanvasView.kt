@@ -10,38 +10,47 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.denberg28.weld.model.BeadNode
 import com.denberg28.weld.model.JointType
 import com.denberg28.weld.model.LiveArcTelemetry
+import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldInputSample
 import com.denberg28.weld.model.WeldPosition
 import com.denberg28.weld.model.WorkshopCatalog
+import com.denberg28.weld.sim.DoorChart
+import com.denberg28.weld.ui.theme.WeldColors
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Canvas — Lightweight welding viewport supporting finger touch AND Android stylus tilt/pressure
-// Uses a zero-allocation arc flicker ticker that runs only while the arc is active.
+// Canvas — Enlarged portrait vertical welding lane with Piano-Tile path & timed moving pacer
+// In touch mode, the arc tip sits 42 dp above the fingertip so your finger never blocks the weld path.
+// Stylus/pen input automatically switches to zero offset and uses native tilt/orientation/pressure.
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WeldCanvasView(
@@ -49,57 +58,72 @@ fun WeldCanvasView(
     telemetry: LiveArcTelemetry,
     jointType: JointType,
     position: WeldPosition,
+    weave: WeaveTechnique,
     seamLengthMm: Float,
+    targetDurationSec: Float,
     lensShade: Int,
     equippedHoodId: String,
     equippedLensId: String,
+    showCoachingPacer: Boolean,
     showLaserGuide: Boolean,
     manualStickoutMm: Float,
     manualWorkAngleDeg: Float,
+    resetKey: Int,
+    onElapsedSecChanged: (Float) -> Unit,
     onArcStart: (WeldInputSample) -> Unit,
     onArcStep: (WeldInputSample) -> Unit,
     onArcStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val fingerOffsetPx = with(density) { 42.dp.toPx() }
+
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-    var pointerPos by remember { mutableStateOf<Offset?>(null) }
+    var rawFingerPos by remember { mutableStateOf<Offset?>(null) }
+    var torchTipPos by remember { mutableStateOf<Offset?>(null) }
+    var lastIsStylus by remember { mutableStateOf(false) }
     var arcTick by remember { mutableIntStateOf(0) }
+    var runStartClockMs by remember(resetKey) { mutableLongStateOf(0L) }
+    var liveElapsedSec by remember(resetKey) { mutableFloatStateOf(0f) }
 
-    val hoodItem = remember(equippedHoodId) { WorkshopCatalog.byId(equippedHoodId) }
     val lensItem = remember(equippedLensId) { WorkshopCatalog.byId(equippedLensId) }
-    val hoodBorderColor = Color(hoodItem?.accentColorHex ?: 0xFFFF8A1F)
+    val hoodItem = remember(equippedHoodId) { WorkshopCatalog.byId(equippedHoodId) }
     val lensTintBase = Color(lensItem?.previewColorHex ?: 0xFF0A2A1E)
-    val isVertical = position == WeldPosition.VERTICAL_UP
+    val frameBorder = if (equippedHoodId == "hood_classic") WeldColors.DarkBlue else Color(hoodItem?.accentColorHex ?: 0xFF0F264C)
 
-    // Lightweight 24 Hz ticker active only while welding; stops immediately on finger/pen lift.
-    LaunchedEffect(telemetry.isArcActive) {
+    // Lightweight 30 Hz pacer + shimmer loop active only while welding; stops immediately on lift.
+    LaunchedEffect(telemetry.isArcActive, resetKey) {
+        if (!telemetry.isArcActive) return@LaunchedEffect
+        if (runStartClockMs == 0L) {
+            runStartClockMs = System.currentTimeMillis()
+        }
         while (telemetry.isArcActive) {
-            delay(42L)
+            delay(33L)
             arcTick = (arcTick + 1) % 360
+            val sec = ((System.currentTimeMillis() - runStartClockMs).coerceAtLeast(0L)) / 1000f
+            liveElapsedSec = sec
+            onElapsedSecChanged(sec)
         }
     }
 
-    fun mapTouchToSample(event: MotionEvent, x: Float, y: Float, eventTimeMs: Long): WeldInputSample {
+    // Map screen coordinates (always full-height vertical lane for clear visibility around fingers).
+    fun mapTouchToSample(event: MotionEvent, rawX: Float, rawY: Float, eventTimeMs: Long): Pair<Offset, WeldInputSample> {
         val w = canvasSize.width.coerceAtLeast(1).toFloat()
         val h = canvasSize.height.coerceAtLeast(1).toFloat()
-        val marginX = w * 0.10f
-        val marginY = h * 0.12f
-
-        val seamMm: Float
-        val latMm: Float
-        if (isVertical) {
-            val usableH = (h - marginY * 2f).coerceAtLeast(1f)
-            val progress = ((h - marginY - y) / usableH).coerceIn(0f, 1f)
-            seamMm = progress * seamLengthMm
-            latMm = ((x - w * 0.5f) / (w * 0.36f)) * 18f
-        } else {
-            val usableW = (w - marginX * 2f).coerceAtLeast(1f)
-            val progress = ((x - marginX) / usableW).coerceIn(0f, 1f)
-            seamMm = progress * seamLengthMm
-            latMm = ((y - h * 0.5f) / (h * 0.36f)) * 18f
-        }
-
         val isStylus = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+
+        // Offset torch tip above finger so finger never hides the puddle or path; stylus stays exact.
+        val tipX = rawX
+        val tipY = if (isStylus) rawY else (rawY - fingerOffsetPx)
+
+        val topMargin = h * 0.08f
+        val bottomMargin = h * 0.16f // Extra room below START for comfortable finger landing
+        val usableH = (h - topMargin - bottomMargin).coerceAtLeast(1f)
+        val progress = ((h - bottomMargin - tipY) / usableH).coerceIn(0f, 1f)
+        val seamMm = progress * seamLengthMm
+
+        // Magnified lateral scale: 42% of width = ±12 mm so the path & bead are wide and unmistakable.
+        val latMm = ((tipX - w * 0.5f) / (w * 0.42f)) * 12f
         val pressure = event.pressure.coerceIn(0.05f, 1.0f)
 
         val travelAngle: Float
@@ -119,7 +143,7 @@ fun WeldCanvasView(
             stickoutMm = manualStickoutMm
         }
 
-        return WeldInputSample(
+        val sample = WeldInputSample(
             timestampMs = eventTimeMs,
             seamProgressMm = seamMm,
             lateralOffsetMm = latMm.coerceIn(-20f, 20f),
@@ -129,19 +153,27 @@ fun WeldCanvasView(
             isStylus = isStylus,
             stylusPressure = pressure
         )
+        return Offset(tipX, tipY) to sample
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF10151C))
-            .border(2.dp, hoodBorderColor, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(WeldColors.PlateNavy)
+            .border(2.dp, frameBorder, RoundedCornerShape(16.dp))
             .onSizeChanged { canvasSize = it }
             .pointerInteropFilter { event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        pointerPos = Offset(event.x, event.y)
-                        onArcStart(mapTouchToSample(event, event.x, event.y, event.eventTime))
+                        if (runStartClockMs == 0L) {
+                            runStartClockMs = System.currentTimeMillis()
+                        }
+                        val isStylus = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+                        lastIsStylus = isStylus
+                        rawFingerPos = Offset(event.x, event.y)
+                        val (tip, sample) = mapTouchToSample(event, event.x, event.y, event.eventTime)
+                        torchTipPos = tip
+                        onArcStart(sample)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
@@ -149,14 +181,18 @@ fun WeldCanvasView(
                             val hx = event.getHistoricalX(0, h)
                             val hy = event.getHistoricalY(0, h)
                             val ht = event.getHistoricalEventTime(h)
-                            onArcStep(mapTouchToSample(event, hx, hy, ht))
+                            val (_, histSample) = mapTouchToSample(event, hx, hy, ht)
+                            onArcStep(histSample)
                         }
-                        pointerPos = Offset(event.x, event.y)
-                        onArcStep(mapTouchToSample(event, event.x, event.y, event.eventTime))
+                        rawFingerPos = Offset(event.x, event.y)
+                        val (tip, sample) = mapTouchToSample(event, event.x, event.y, event.eventTime)
+                        torchTipPos = tip
+                        onArcStep(sample)
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        pointerPos = null
+                        rawFingerPos = null
+                        torchTipPos = null
                         onArcStop()
                         true
                     }
@@ -167,151 +203,250 @@ fun WeldCanvasView(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val marginX = w * 0.10f
-            val marginY = h * 0.12f
+            val topMargin = h * 0.08f
+            val bottomMargin = h * 0.16f
+            val usableH = (h - topMargin - bottomMargin).coerceAtLeast(1f)
+            val laneHalfW = w * 0.19f
 
             fun seamToScreen(seamMm: Float, latMm: Float): Offset {
                 val frac = (seamMm / seamLengthMm).coerceIn(0f, 1f)
-                return if (isVertical) {
-                    val x = w * 0.5f + (latMm / 18f) * (w * 0.36f)
-                    val y = (h - marginY) - frac * (h - marginY * 2f)
-                    Offset(x, y)
-                } else {
-                    val x = marginX + frac * (w - marginX * 2f)
-                    val y = h * 0.5f + (latMm / 18f) * (h * 0.36f)
-                    Offset(x, y)
-                }
+                val x = w * 0.5f + (latMm / 12f) * (w * 0.42f)
+                val y = (h - bottomMargin) - frac * usableH
+                return Offset(x, y)
             }
 
-            // 1. Clean matte steel plate
-            val plateTopLeft = Offset(w * 0.05f, h * 0.06f)
-            val plateSize = Size(w * 0.90f, h * 0.88f)
-            drawRect(color = Color(0xFF2B3440), topLeft = plateTopLeft, size = plateSize)
+            // 1. Deep navy steel coupon background + joint contrast panels
+            drawRect(color = Color(0xFF0E203B), size = size)
+            val plateRect = Size(w * 0.88f, h * 0.90f)
+            val plateTopLeft = Offset(w * 0.06f, h * 0.05f)
+            drawRoundRect(
+                color = Color(0xFF172F52),
+                topLeft = plateTopLeft,
+                size = plateRect,
+                cornerRadius = CornerRadius(14f, 14f)
+            )
 
-            // 2. Joint seam reference
             val seamStart = seamToScreen(0f, 0f)
             val seamEnd = seamToScreen(seamLengthMm, 0f)
 
+            // 2. Joint geometry backdrop
             when (jointType) {
-                JointType.BEAD_ON_PLATE -> {
-                    drawLine(
-                        color = Color(0x55CBD5E1),
-                        start = seamStart,
-                        end = seamEnd,
-                        strokeWidth = 2f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                JointType.LAP_JOINT -> {
+                    drawRect(
+                        color = Color(0x36081224),
+                        topLeft = Offset(w * 0.50f, plateTopLeft.y),
+                        size = Size(w * 0.44f, plateRect.height)
                     )
                 }
-                JointType.LAP_JOINT -> {
-                    if (isVertical) {
-                        drawRect(Color(0x38000000), Offset(w * 0.50f, plateTopLeft.y), Size(w * 0.45f, plateSize.height))
-                    } else {
-                        drawRect(Color(0x38000000), Offset(plateTopLeft.x, h * 0.50f), Size(plateSize.width, h * 0.44f))
-                    }
-                    drawLine(Color(0xFF0E1319), seamStart, seamEnd, strokeWidth = 4f)
-                }
                 JointType.T_FILLET -> {
-                    if (isVertical) {
-                        drawRect(Color(0x550B0F14), Offset(w * 0.50f, plateTopLeft.y), Size(w * 0.45f, plateSize.height))
-                    } else {
-                        drawRect(Color(0x550B0F14), plateTopLeft, Size(plateSize.width, h * 0.44f))
-                    }
-                    drawLine(Color(0xFF080B0F), seamStart, seamEnd, strokeWidth = 4.5f)
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color(0x66061020), Color.Transparent),
+                            startX = w * 0.50f,
+                            endX = w * 0.92f
+                        ),
+                        topLeft = Offset(w * 0.50f, plateTopLeft.y),
+                        size = Size(w * 0.44f, plateRect.height)
+                    )
                 }
                 JointType.V_GROOVE -> {
-                    drawLine(Color(0x3394A3B8), seamStart, seamEnd, strokeWidth = 40f)
-                    drawLine(Color(0xFF151B23), seamStart, seamEnd, strokeWidth = 6f)
+                    drawRect(
+                        color = Color(0x2860A5FA),
+                        topLeft = Offset(w * 0.50f - laneHalfW * 0.72f, seamEnd.y),
+                        size = Size(laneHalfW * 1.44f, seamStart.y - seamEnd.y)
+                    )
+                }
+                JointType.BEAD_ON_PLATE -> Unit
+            }
+
+            // 3. Wide Piano-Tile Weld Lane & Beat/Second Bars
+            drawRoundRect(
+                color = Color(0x22FFFFFF),
+                topLeft = Offset(w * 0.5f - laneHalfW, seamEnd.y - 12f),
+                size = Size(laneHalfW * 2f, (seamStart.y - seamEnd.y) + 24f),
+                cornerRadius = CornerRadius(16f, 16f)
+            )
+            // Crisp white/blue side lane rails so the path stays visible around the finger
+            drawLine(
+                color = Color(0x8893C5FD),
+                start = Offset(w * 0.5f - laneHalfW, seamStart.y),
+                end = Offset(w * 0.5f - laneHalfW, seamEnd.y),
+                strokeWidth = 3f
+            )
+            drawLine(
+                color = Color(0x8893C5FD),
+                start = Offset(w * 0.5f + laneHalfW, seamStart.y),
+                end = Offset(w * 0.5f + laneHalfW, seamEnd.y),
+                strokeWidth = 3f
+            )
+
+            // Piano-Tile horizontal timing beats (1 beat every 2 seconds of target time)
+            if (showCoachingPacer) {
+                val beatCount = (targetDurationSec / 2f).toInt().coerceIn(4, 14)
+                for (b in 1 until beatCount) {
+                    val frac = b.toFloat() / beatCount.toFloat()
+                    val y = seamStart.y - frac * (seamStart.y - seamEnd.y)
+                    drawLine(
+                        color = Color(0x44FFFFFF),
+                        start = Offset(w * 0.5f - laneHalfW + 6f, y),
+                        end = Offset(w * 0.5f + laneHalfW - 6f, y),
+                        strokeWidth = 2f
+                    )
                 }
             }
 
-            if (showLaserGuide) {
-                drawLine(
-                    color = Color(0x88F43F5E),
-                    start = seamStart,
-                    end = seamEnd,
-                    strokeWidth = 2f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+            // Exact target movement path curve (Stringer line, Whip-Pause pulses, or C-Weave curve)
+            val targetPath = Path()
+            val segments = 64
+            for (s in 0..segments) {
+                val p = s.toFloat() / segments.toFloat()
+                val pt = seamToScreen(p * seamLengthMm, DoorChart.targetLateralMmAtProgress(p, weave))
+                if (s == 0) targetPath.moveTo(pt.x, pt.y) else targetPath.lineTo(pt.x, pt.y)
+            }
+            drawPath(
+                path = targetPath,
+                color = if (showLaserGuide) Color(0xCCF43F5E) else Color(0xAAFFFFFF),
+                style = Stroke(
+                    width = 4f,
+                    pathEffect = if (weave == WeaveTechnique.STRINGER) PathEffect.dashPathEffect(floatArrayOf(16f, 12f)) else null
                 )
+            )
+
+            // Start (bottom, emerald ring) & Finish (top, white/blue ring) markers
+            drawCircle(Color(0xFF34D399), radius = 14f, center = seamStart, style = Stroke(4f))
+            drawCircle(Color(0xFF60A5FA), radius = 14f, center = seamEnd, style = Stroke(4f))
+
+            // 4. Piano-Tile Moving Rhythm Tile (glides at the exact required travel speed & weave!)
+            if (showCoachingPacer) {
+                val pacerFrac = (liveElapsedSec / targetDurationSec.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val pacerSeamMm = pacerFrac * seamLengthMm
+                val pacerLatMm = DoorChart.targetLateralMmAtProgress(pacerFrac, weave)
+                val pacerPos = seamToScreen(pacerSeamMm, pacerLatMm)
+
+                val userSeamMm = nodes.lastOrNull()?.seamMm ?: 0f
+                val deltaFrac = (userSeamMm - pacerSeamMm) / seamLengthMm
+                val tileColor = when {
+                    !telemetry.isArcActive && nodes.isEmpty() -> Color(0xFF3B82F6)
+                    pacerFrac >= 0.99f -> Color(0xFF34D399)
+                    abs(deltaFrac) <= 0.12f -> Color(0xFF22C55E) // On pace!
+                    deltaFrac > 0.12f -> Color(0xFFF59E0B)       // Ahead (too fast)
+                    else -> Color(0xFFEF4444)                    // Behind (too slow)
+                }
+
+                val tileW = laneHalfW * 1.45f
+                val tileH = 38f
+                drawRoundRect(
+                    color = tileColor.copy(alpha = 0.34f),
+                    topLeft = Offset(pacerPos.x - tileW * 0.5f, pacerPos.y - tileH * 0.5f),
+                    size = Size(tileW, tileH),
+                    cornerRadius = CornerRadius(12f, 12f)
+                )
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(pacerPos.x - tileW * 0.5f, pacerPos.y - tileH * 0.5f),
+                    size = Size(tileW, tileH),
+                    cornerRadius = CornerRadius(12f, 12f),
+                    style = Stroke(width = 3f)
+                )
+                drawCircle(color = tileColor, radius = 8f, center = pacerPos)
             }
 
-            // Start (green) & Finish (orange) tacks
-            drawCircle(Color(0xFF34D399), radius = 9f, center = seamStart, style = Stroke(2.5f))
-            drawCircle(Color(0xFFFF8A1F), radius = 9f, center = seamEnd, style = Stroke(2.5f))
-
-            // 3. Deposited weld bead
+            // 5. Enlarged Deposited Weld Bead (high contrast silver steel + molten glowing tip)
             val totalNodes = nodes.size
-            val pxPerMmWidth = (if (isVertical) w else h) / 48f
+            val pxPerMmWidth = w / 26f // Magnified bead scale for effortless visibility
 
             nodes.forEachIndexed { idx, node ->
                 val center = seamToScreen(node.seamMm, node.lateralMm)
-                val radiusPx = (node.widthMm * 0.5f * pxPerMmWidth).coerceIn(7f, 32f)
+                val radiusPx = (node.widthMm * 0.5f * pxPerMmWidth).coerceIn(11f, 38f)
                 val age = totalNodes - 1 - idx
                 val hot = telemetry.isArcActive && age < 10
 
                 val fill = when {
-                    node.burnThrough -> Color(0xFF140B0B)
-                    hot && age < 4 -> Color(0xFFFFDE8A)
-                    hot -> Color(0xFFFF7A1A)
-                    node.coldLap -> Color(0xFF7B8591)
-                    else -> Color(0xFFAAB7C6)
+                    node.burnThrough -> Color(0xFF451A1A)
+                    hot && age < 4 -> Color(0xFFFFF0B3)
+                    hot -> Color(0xFFFF922B)
+                    node.coldLap -> Color(0xFF8BA0B8)
+                    else -> Color(0xFFD5E2F2)
                 }
                 drawCircle(color = fill, radius = radiusPx, center = center)
 
-                if (!node.burnThrough && idx % 3 == 0) {
+                if (!node.burnThrough && idx % 2 == 0) {
                     drawArc(
-                        color = Color(0x55E6EFFA),
-                        startAngle = if (isVertical) 210f else 120f,
-                        sweepAngle = 110f,
+                        color = Color(0xAAFFFFFF),
+                        startAngle = 210f,
+                        sweepAngle = 120f,
                         useCenter = false,
-                        topLeft = Offset(center.x - radiusPx * 0.7f, center.y - radiusPx * 0.7f),
-                        size = Size(radiusPx * 1.4f, radiusPx * 1.4f),
-                        style = Stroke(width = 2f, cap = StrokeCap.Round)
+                        topLeft = Offset(center.x - radiusPx * 0.68f, center.y - radiusPx * 0.68f),
+                        size = Size(radiusPx * 1.36f, radiusPx * 1.36f),
+                        style = Stroke(width = 2.5f, cap = StrokeCap.Round)
                     )
                 }
 
                 if (node.porosityLevel > 0.25f && idx % 2 == 0) {
-                    drawCircle(Color(0xDD111317), radius = 3f, center = center)
+                    drawCircle(Color(0xDD0B1526), radius = 4f, center = center)
                 }
                 if (node.burnThrough) {
-                    drawCircle(Color(0xFF07080A), radius = radiusPx * 0.65f, center = center)
+                    drawCircle(Color(0xFF140707), radius = radiusPx * 0.55f, center = center)
                 }
             }
 
-            // 4. Auto-darkening shade tint + subtle deterministic arc glow & sparks
+            // 6. Auto-darkening hood filter + crisp arc glow & minimal sparks
+            val tip = torchTipPos
             if (telemetry.isArcActive) {
-                val shadeAlpha = ((lensShade - 8) * 0.08f).coerceIn(0.25f, 0.62f)
+                val shadeAlpha = ((lensShade - 8) * 0.065f).coerceIn(0.18f, 0.48f)
                 drawRect(color = lensTintBase.copy(alpha = shadeAlpha))
 
-                val activePos = pointerPos
-                if (activePos != null) {
+                if (tip != null) {
                     val shimmer = (sin(arcTick * 0.7f) * 0.5f + 0.5f)
-                    val glowRadius = 52f + shimmer * 14f
+                    val glowR = 54f + shimmer * 12f
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White, Color(0xAA93E5FF), Color.Transparent),
-                            center = activePos,
-                            radius = glowRadius
+                            colors = listOf(Color.White, Color(0xAA93C5FD), Color.Transparent),
+                            center = tip,
+                            radius = glowR
                         ),
-                        radius = glowRadius,
-                        center = activePos
+                        radius = glowR,
+                        center = tip
                     )
-                    drawCircle(Color.White, radius = 9f, center = activePos)
+                    drawCircle(Color.White, radius = 10f, center = tip)
 
-                    // Minimal deterministic spark rays (zero per-frame allocations)
-                    val rayCount = if (telemetry.arcStability < 0.6f) 8 else 5
+                    val rayCount = if (telemetry.arcStability < 0.6f) 7 else 4
                     for (i in 0 until rayCount) {
-                        val angle = ((arcTick * 29 + i * (360 / rayCount)) % 360) * (PI.toFloat() / 180f)
-                        val startR = 14f
-                        val endR = 26f + ((arcTick + i * 7) % 18)
+                        val angle = ((arcTick * 31 + i * (360 / rayCount)) % 360) * (PI.toFloat() / 180f)
+                        val r1 = 15f
+                        val r2 = 28f + ((arcTick + i * 7) % 16)
                         drawLine(
-                            color = Color(0xDDFFB703),
-                            start = Offset(activePos.x + cos(angle) * startR, activePos.y + sin(angle) * startR),
-                            end = Offset(activePos.x + cos(angle) * endR, activePos.y + sin(angle) * endR),
-                            strokeWidth = 2f,
+                            color = Color(0xDDFFE082),
+                            start = Offset(tip.x + cos(angle) * r1, tip.y + sin(angle) * r1),
+                            end = Offset(tip.x + cos(angle) * r2, tip.y + sin(angle) * r2),
+                            strokeWidth = 2.2f,
                             cap = StrokeCap.Round
                         )
                     }
                 }
+            }
+
+            // 7. Finger Sightline Handle (connects finger pad below to clear torch tip above!)
+            val finger = rawFingerPos
+            if (!lastIsStylus && finger != null && tip != null) {
+                drawLine(
+                    color = Color(0xAAFFFFFF),
+                    start = finger,
+                    end = tip,
+                    strokeWidth = 2.5f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                )
+                drawCircle(
+                    color = Color(0x44FFFFFF),
+                    radius = 22f,
+                    center = finger
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 22f,
+                    center = finger,
+                    style = Stroke(width = 2f)
+                )
             }
         }
     }

@@ -4,7 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import com.denberg28.weld.audio.ArcSoundEngine
 import com.denberg28.weld.audio.HapticArcFeedback
 import com.denberg28.weld.data.LocalProfileStore
@@ -39,6 +42,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+
         val profileFile = File(filesDir, "weld_profile.json")
         controller = WeldAppController(LocalProfileStore(profileFile))
         audioEngine = ArcSoundEngine()
@@ -50,11 +58,17 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = WeldColors.BgSteel
                 ) {
-                    WeldAppRoot(
-                        controller = controller,
-                        audioEngine = audioEngine,
-                        haptics = haptics
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .safeDrawingPadding()
+                    ) {
+                        WeldAppRoot(
+                            controller = controller,
+                            audioEngine = audioEngine,
+                            haptics = haptics
+                        )
+                    }
                 }
             }
         }

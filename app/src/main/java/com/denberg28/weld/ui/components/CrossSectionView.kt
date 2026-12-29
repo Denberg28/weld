@@ -97,7 +97,7 @@ fun CrossSectionView(
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF1A2029))
+                .background(WeldColors.PlateNavy)
         ) {
             val w = size.width
             val h = size.height
@@ -105,7 +105,7 @@ fun CrossSectionView(
 
             // Seam centerline
             drawLine(
-                color = Color(0xFF3E4C5E),
+                color = Color(0xFF3E5A80),
                 start = Offset(8f, midY),
                 end = Offset(w - 8f, midY),
                 strokeWidth = 1.5f
@@ -117,9 +117,9 @@ fun CrossSectionView(
                 val y = midY + (node.lateralMm / 12f) * (h * 0.35f)
                 val r = (node.widthMm * 0.9f).coerceIn(3f, 12f)
                 val tint = when {
-                    node.burnThrough -> Color(0xFF151212)
+                    node.burnThrough -> Color(0xFF451A1A)
                     node.porosityLevel > 0.3f -> Color(0xFF75685A)
-                    else -> Color(0xFFB4C0CE)
+                    else -> Color(0xFFD5E2F2)
                 }
                 drawCircle(color = tint, radius = r, center = Offset(x, y))
             }
@@ -130,10 +130,10 @@ fun CrossSectionView(
                 drawCircle(color = WeldColors.DefectCrimson, radius = 4.5f, center = Offset(dx, 9f))
             }
 
-            // Active cyan cut cursor line
+            // Active bright sky-blue cut cursor line
             val cutX = (cutLocationMm / coupon.seamLengthMm).coerceIn(0f, 1f) * (w - 16f) + 8f
             drawLine(
-                color = WeldColors.InfoCobalt,
+                color = Color(0xFF60A5FA),
                 start = Offset(cutX, 0f),
                 end = Offset(cutX, h),
                 strokeWidth = 3f
@@ -145,8 +145,8 @@ fun CrossSectionView(
             onValueChange = { cutLocationMm = it },
             valueRange = 0f..coupon.seamLengthMm,
             colors = SliderDefaults.colors(
-                thumbColor = WeldColors.InfoCobalt,
-                activeTrackColor = WeldColors.InfoCobalt,
+                thumbColor = WeldColors.DarkBlue,
+                activeTrackColor = WeldColors.RoyalBlue,
                 inactiveTrackColor = WeldColors.ElevatedSteel
             )
         )
@@ -157,7 +157,7 @@ fun CrossSectionView(
                 .fillMaxWidth()
                 .height(170.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0A0E14))
+                .background(WeldColors.PlateNavy)
                 .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(10.dp))
         ) {
             val w = size.width

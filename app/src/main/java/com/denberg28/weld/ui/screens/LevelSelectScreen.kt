@@ -75,10 +75,10 @@ fun LevelSelectScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (unlocked) WeldColors.CardSteel else Color(0xFF12161D))
+                        .background(if (unlocked) WeldColors.CardSteel else WeldColors.ElevatedSteel.copy(alpha = 0.65f))
                         .border(
                             1.dp,
-                            if (stars > 0) WeldColors.SafeEmerald.copy(alpha = 0.5f) else WeldColors.BorderSteel,
+                            if (stars > 0) WeldColors.SafeEmerald.copy(alpha = 0.6f) else WeldColors.BorderSteel,
                             RoundedCornerShape(12.dp)
                         )
                         .clickable(enabled = unlocked) { onSelectLevel(level) }

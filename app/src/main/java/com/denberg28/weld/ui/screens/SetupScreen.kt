@@ -102,18 +102,19 @@ fun SetupScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeldColors.TextPrimary)
                 }
                 Column {
+                    val targetSec = DoorChart.targetDurationSeconds(config.seamLengthMm, config.thickness, config.jointType, config.position)
                     Text(config.level?.title ?: "Practice Setup", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${config.jointType.shortTitle} • ${config.position.code} • ${config.standard.shortLabel}",
+                        "${config.jointType.shortTitle} • ${config.position.code} • ${"%.1f".format(targetSec)}s",
                         fontSize = 12.sp,
                         color = WeldColors.TextSecondary
                     )
                 }
             }
             OutlinedButton(onClick = { showDoorChart = true }) {
-                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = WeldColors.ArcOrange)
+                Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, tint = WeldColors.DarkBlue)
                 Spacer(Modifier.width(4.dp))
-                Text("Chart", color = WeldColors.ArcOrange, fontSize = 12.sp)
+                Text("Chart", color = WeldColors.DarkBlue, fontSize = 12.sp)
             }
         }
 
@@ -125,7 +126,7 @@ fun SetupScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (config.level.isSetupChallenge) Color(0xFF2B2112) else WeldColors.CardSteel)
+                    .background(if (config.level.isSetupChallenge) Color(0xFFFFF7ED) else WeldColors.ElevatedSteel)
                     .border(
                         1.dp,
                         if (config.level.isSetupChallenge) WeldColors.MoltenAmber else WeldColors.BorderSteel,

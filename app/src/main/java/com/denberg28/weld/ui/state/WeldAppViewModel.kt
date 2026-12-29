@@ -199,7 +199,9 @@ class WeldAppController(
                     targetSpeedMinIpm = physicsEngine.recommendation.travelSpeedMinIpm,
                     targetSpeedMaxIpm = physicsEngine.recommendation.travelSpeedMaxIpm,
                     stickoutMm = cfg.settings.targetStickoutMm,
-                    workAngleDeg = cfg.jointType.idealWorkAngleDeg
+                    workAngleDeg = cfg.jointType.idealWorkAngleDeg,
+                    elapsedSec = 0f,
+                    targetDurationSec = physicsEngine.targetDurationSec
                 ),
                 currentNodesCount = 0,
                 dailyBonusAwardedLastRun = 0,
@@ -218,7 +220,9 @@ class WeldAppController(
                     targetSpeedMinIpm = physicsEngine.recommendation.travelSpeedMinIpm,
                     targetSpeedMaxIpm = physicsEngine.recommendation.travelSpeedMaxIpm,
                     stickoutMm = cfg.settings.targetStickoutMm,
-                    workAngleDeg = cfg.jointType.idealWorkAngleDeg
+                    workAngleDeg = cfg.jointType.idealWorkAngleDeg,
+                    elapsedSec = 0f,
+                    targetDurationSec = physicsEngine.targetDurationSec
                 ),
                 currentNodesCount = 0
             )

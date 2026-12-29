@@ -3,6 +3,7 @@ package com.denberg28.weld.sim
 import com.denberg28.weld.model.JointType
 import com.denberg28.weld.model.PlateThickness
 import com.denberg28.weld.model.UnitSystem
+import com.denberg28.weld.model.WeaveTechnique
 import com.denberg28.weld.model.WeldPosition
 import kotlin.math.roundToInt
 
@@ -115,6 +116,30 @@ object DoorChart {
     // Synergetic voltage estimate matching a given wire feed speed in short-circuit GMAW.
     fun synergeticVoltageForWfs(wfsIpm: Float): Float {
         return (12.8f + wfsIpm * 0.0238f).coerceIn(14.0f, 24.0f)
+    }
+
+    // Rhythm Pacer — Exact target weld duration (seconds) for a coupon seam at ideal travel speed.
+    fun targetDurationSeconds(
+        seamLengthMm: Float,
+        thickness: PlateThickness,
+        jointType: JointType = JointType.BEAD_ON_PLATE,
+        position: WeldPosition = WeldPosition.FLAT
+    ): Float {
+        val rec = recommend(thickness, jointType, position)
+        val inches = seamLengthMm / 25.4f
+        return ((inches / rec.travelSpeedIdealIpm) * 60f).coerceIn(4f, 45f)
+    }
+
+    // Rhythm Pacer — Target lateral offset (mm) along the weld path for Piano-Tile path guide.
+    fun targetLateralMmAtProgress(progress01: Float, weave: WeaveTechnique): Float {
+        val p = progress01.coerceIn(0f, 1f)
+        return when (weave) {
+            com.denberg28.weld.model.WeaveTechnique.STRINGER -> 0f
+            com.denberg28.weld.model.WeaveTechnique.WHIP_PAUSE ->
+                kotlin.math.sin(p * Math.PI * 16.0).toFloat() * 0.9f
+            com.denberg28.weld.model.WeaveTechnique.C_WEAVE ->
+                kotlin.math.sin(p * Math.PI * 14.0).toFloat() * weave.targetAmplitudeMm
+        }
     }
 
     // Display formatting — Imperial vs Metric toggle

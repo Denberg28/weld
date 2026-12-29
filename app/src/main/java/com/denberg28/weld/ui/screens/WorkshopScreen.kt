@@ -130,9 +130,9 @@ fun WorkshopScreen(
                         else -> Button(
                             onClick = { onBuyOrEquip(item.id) },
                             enabled = profile.coins >= item.costCoins,
-                            colors = ButtonDefaults.buttonColors(containerColor = WeldColors.CoinGold)
+                            colors = ButtonDefaults.buttonColors(containerColor = WeldColors.DarkBlue, contentColor = Color.White)
                         ) {
-                            Text("${item.costCoins}c", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFF1C1400), fontSize = 12.sp)
+                            Text("${item.costCoins}c", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                     }
                 }

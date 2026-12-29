@@ -200,7 +200,9 @@ data class LiveArcTelemetry(
     val arcStability: Float = 1f,
     val voltageMismatch: Float = 0f,   // Negative = cold/stubbing, Positive = hot/long-arc
     val gasStarved: Boolean = false,
-    val coachingHint: String = "Drag along the seam to weld."
+    val elapsedSec: Float = 0f,
+    val targetDurationSec: Float = 15f,
+    val coachingHint: String = "Follow the moving tile along the seam."
 )
 
 // Domain — Inspection findings and cross-section geometry

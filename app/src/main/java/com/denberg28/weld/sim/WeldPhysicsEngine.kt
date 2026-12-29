@@ -30,32 +30,41 @@ class WeldPhysicsEngine(
     val nodes: List<BeadNode> get() = _nodes
 
     private var lastSample: WeldInputSample? = null
+    private var dwellAnchorSample: WeldInputSample? = null
+    private var endDwellAnchorMs: Long? = null
+    private var arcStartMs: Long? = null
     private var smoothedSpeedIpm: Float = recommendation.travelSpeedIdealIpm
     private var ripplePhase: Float = 0f
     private var endDwellMs: Long = 0L
-    private var continuousDwellMs: Long = 0L
-    private var lastSeamMm: Float = -1f
+    private var lastOverheatDepositMs: Long = 0L
     private var strokeActive: Boolean = false
 
+    val targetDurationSec: Float = DoorChart.targetDurationSeconds(seamLengthMm, thickness, jointType, position)
     val hasCraterFill: Boolean get() = endDwellMs >= 220L
 
     fun reset() {
         _nodes.clear()
         lastSample = null
+        dwellAnchorSample = null
+        endDwellAnchorMs = null
+        arcStartMs = null
         smoothedSpeedIpm = recommendation.travelSpeedIdealIpm
         ripplePhase = 0f
         endDwellMs = 0L
-        continuousDwellMs = 0L
-        lastSeamMm = -1f
+        lastOverheatDepositMs = 0L
         strokeActive = false
     }
 
     fun startArc(sample: WeldInputSample): LiveArcTelemetry {
         strokeActive = true
         lastSample = sample
-        lastSeamMm = sample.seamProgressMm
+        dwellAnchorSample = sample
+        endDwellAnchorMs = null
+        if (arcStartMs == null) {
+            arcStartMs = sample.timestampMs
+        }
         endDwellMs = 0L
-        continuousDwellMs = 0L
+        lastOverheatDepositMs = sample.timestampMs
         return buildTelemetry(sample, speedIpm = 0f, active = true)
     }
 
@@ -64,28 +73,40 @@ class WeldPhysicsEngine(
             return startArc(sample)
         }
         val prev = lastSample ?: return startArc(sample)
-        val dtMs = (sample.timestampMs - prev.timestampMs).coerceAtLeast(1L)
-        val dtSec = dtMs / 1000f
+        val anchor = dwellAnchorSample ?: sample
 
         val dSeam = sample.seamProgressMm - prev.seamProgressMm
         val dLat = sample.lateralOffsetMm - prev.lateralOffsetMm
         val totalDistMm = hypot(dSeam.toDouble(), dLat.toDouble()).toFloat()
 
-        // Track stationary dwell time for crater-fill detection vs. prolonged overheat burn-through.
-        val isNearFinish = sample.seamProgressMm >= seamLengthMm * 0.85f
-        if (totalDistMm < 1.2f) {
-            continuousDwellMs += dtMs
-            if (isNearFinish) {
-                endDwellMs += dtMs
-            }
-        } else {
+        // Measure true dwell from anchor (fixes 60–120 Hz sub-mm touch event inflation).
+        val distFromAnchor = hypot(
+            (sample.seamProgressMm - anchor.seamProgressMm).toDouble(),
+            (sample.lateralOffsetMm - anchor.lateralOffsetMm).toDouble()
+        ).toFloat()
+
+        val continuousDwellMs: Long
+        if (distFromAnchor >= 1.5f) {
+            dwellAnchorSample = sample
             continuousDwellMs = 0L
+        } else {
+            continuousDwellMs = (sample.timestampMs - anchor.timestampMs).coerceAtLeast(0L)
+            if (sample.seamProgressMm >= seamLengthMm * 0.85f) {
+                endDwellMs = max(endDwellMs, continuousDwellMs)
+            }
         }
 
-        // Convert physical drag velocity (mm/s) into inches per minute (IPM): 1 mm/s = 2.3622 IPM.
         val minStepMm = 1.6f
-        if (totalDistMm >= minStepMm || (_nodes.isEmpty() && dtMs >= 80L)) {
-            val instantSpeedIpm = if (dtSec > 0.001f) (totalDistMm / dtSec) * 2.3622f else smoothedSpeedIpm
+        val dtFromPrevMs = (sample.timestampMs - prev.timestampMs).coerceAtLeast(1L)
+        if (totalDistMm >= minStepMm || (_nodes.isEmpty() && dtFromPrevMs >= 80L)) {
+            val dtSec = dtFromPrevMs / 1000f
+            // In real welding, travel speed for weaves is progression along the joint axis (dSeam).
+            val speedDistMm = if (weave == WeaveTechnique.STRINGER) {
+                totalDistMm
+            } else {
+                max(abs(dSeam), totalDistMm * 0.35f)
+            }
+            val instantSpeedIpm = if (dtSec > 0.001f) (speedDistMm / dtSec) * 2.3622f else smoothedSpeedIpm
             smoothedSpeedIpm = (smoothedSpeedIpm * 0.65f + instantSpeedIpm * 0.35f).coerceIn(0.5f, 45f)
 
             val steps = max(1, (totalDistMm / minStepMm).toInt().coerceAtMost(8))
@@ -95,22 +116,22 @@ class WeldPhysicsEngine(
                     seamProgressMm = prev.seamProgressMm + dSeam * frac,
                     lateralOffsetMm = prev.lateralOffsetMm + dLat * frac
                 )
-                val node = computeBeadNode(interpSample, smoothedSpeedIpm)
-                _nodes.add(node)
+                _nodes.add(computeBeadNode(interpSample, smoothedSpeedIpm))
             }
             lastSample = sample
-            lastSeamMm = sample.seamProgressMm
+            lastOverheatDepositMs = sample.timestampMs
         } else {
-            // Brief end-of-seam pause (<= 600 ms) fills the crater cleanly; longer dwell piles up heat.
-            val overheatDwellThresholdMs = when (thickness) {
-                PlateThickness.SHEET_18GA -> 360L
-                PlateThickness.PLATE_1_8 -> 650L
-                PlateThickness.PLATE_1_4 -> 850L
+            // Only overheat after genuinely holding stationary past the crater-fill window.
+            val overheatThresholdMs = when (thickness) {
+                PlateThickness.SHEET_18GA -> 420L
+                PlateThickness.PLATE_1_8 -> 800L
+                PlateThickness.PLATE_1_4 -> 1050L
             }
-            if (continuousDwellMs >= overheatDwellThresholdMs) {
-                smoothedSpeedIpm = (smoothedSpeedIpm * 0.55f).coerceIn(1.5f, 45f)
+            if (continuousDwellMs >= overheatThresholdMs && (sample.timestampMs - lastOverheatDepositMs) >= 220L) {
+                smoothedSpeedIpm = (smoothedSpeedIpm * 0.65f).coerceIn(2.0f, 45f)
                 _nodes.add(computeBeadNode(sample, smoothedSpeedIpm))
                 lastSample = sample
+                lastOverheatDepositMs = sample.timestampMs
             }
         }
 
@@ -281,6 +302,8 @@ class WeldPhysicsEngine(
             else -> "Steady arc — keep pace."
         }
 
+        val elapsedSec = arcStartMs?.let { ((sample.timestampMs - it).coerceAtLeast(0L)) / 1000f } ?: 0f
+
         return LiveArcTelemetry(
             isArcActive = active,
             isStylusActive = sample.isStylus,
@@ -295,6 +318,8 @@ class WeldPhysicsEngine(
             arcStability = latest?.arcStability ?: 1f,
             voltageMismatch = voltageMismatch,
             gasStarved = gasStarved,
+            elapsedSec = elapsedSec,
+            targetDurationSec = targetDurationSec,
             coachingHint = hint
         )
     }
