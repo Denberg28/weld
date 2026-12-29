@@ -2,6 +2,14 @@
 
 All notable changes to **Weld** (`com.denberg28.weld`) are documented in this file.
 
+## [0.1.0-rc.2] — 2026-12-28 (Test Candidate / Prerelease)
+
+### Changed
+- **Simplified UI Layouts**: Streamlined Home dashboard, Career level rows, Machine Setup, Welding Booth HUD, Inspection report, Gear Store, Saved Coupons, and Safety screens for cleaner scanning and maximum canvas space.
+- **Simplified Copy**: Shortened briefings, coaching hints, defect summaries, and labels across models, catalogs, and screens while preserving all real-world PPE rules and the non-certification disclaimer.
+- **Lightweight Canvas Animation**: Replaced the 60 Hz 90-particle allocator loop in `WeldCanvasView` with a zero-allocation 24 Hz deterministic arc glow and minimal spark rays that run only while welding.
+- **CI Release Packaging**: Added `assembleRelease` APK build and SHA-256 checksum artifact upload to `.github/workflows/ci.yml`.
+
 ## [0.1.0-rc.1] — 2026-12-28 (Test Candidate / Prerelease)
 
 ### Added

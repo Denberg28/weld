@@ -40,8 +40,7 @@ import com.denberg28.weld.model.WorkshopCatalog
 import com.denberg28.weld.ui.theme.WeldColors
 import com.denberg28.weld.ui.theme.WeldSpacing
 
-// UI — Offline Workshop Gear Store
-// Spend Weld Coins earned from drills on custom welding hoods, auto-darkening lenses, and inspection tools.
+// UI — Simplified Offline Gear Store
 @Composable
 fun WorkshopScreen(
     profile: PlayerProfile,
@@ -64,13 +63,10 @@ fun WorkshopScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeldColors.TextPrimary)
                 }
-                Column {
-                    Text("Workshop Gear", style = MaterialTheme.typography.titleLarge)
-                    Text("Earned 100% offline with Weld Coins", fontSize = 12.sp, color = WeldColors.TextSecondary)
-                }
+                Text("Gear", style = MaterialTheme.typography.titleLarge)
             }
             Text(
-                text = "${profile.coins} COINS",
+                text = "${profile.coins}c",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 color = WeldColors.CoinGold
@@ -78,7 +74,7 @@ fun WorkshopScreen(
         }
 
         if (statusBanner != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = statusBanner,
                 fontSize = 12.sp,
@@ -91,12 +87,9 @@ fun WorkshopScreen(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
             items(WorkshopCatalog.items, key = { it.id }) { item ->
                 val owned = item.id in profile.ownedItemIds
                 val equipped = when (item.category) {
@@ -104,70 +97,42 @@ fun WorkshopScreen(
                     ShopCategory.LENS -> profile.equippedLensId == item.id
                     ShopCategory.TOOL -> owned
                 }
-                val canAfford = profile.coins >= item.costCoins
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(WeldSpacing.CardRadius))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(WeldColors.CardSteel)
                         .border(
-                            width = if (equipped) 1.5.dp else 1.dp,
-                            color = if (equipped) WeldColors.SafeEmerald else WeldColors.BorderSteel,
-                            shape = RoundedCornerShape(WeldSpacing.CardRadius)
+                            1.dp,
+                            if (equipped) WeldColors.SafeEmerald else WeldColors.BorderSteel,
+                            RoundedCornerShape(12.dp)
                         )
-                        .padding(WeldSpacing.CardPadding),
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Color swatch preview of the hood/lens/tool
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(Color(item.previewColorHex))
-                            .border(2.5.dp, Color(item.accentColorHex), RoundedCornerShape(10.dp))
+                            .border(2.dp, Color(item.accentColorHex), RoundedCornerShape(8.dp))
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = item.category.label.uppercase(),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = Color(item.accentColorHex)
-                        )
-                        Text(text = item.name, style = MaterialTheme.typography.titleMedium)
-                        Text(text = item.description, fontSize = 12.sp, color = WeldColors.TextSecondary)
+                        Text(item.name, style = MaterialTheme.typography.titleMedium)
+                        Text(item.description, fontSize = 12.sp, color = WeldColors.TextSecondary)
                     }
                     Spacer(Modifier.width(8.dp))
                     when {
-                        equipped -> {
-                            Text(
-                                text = if (item.category == ShopCategory.TOOL) "ACTIVE" else "EQUIPPED",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = WeldColors.SafeEmerald
-                            )
-                        }
-                        owned -> {
-                            OutlinedButton(onClick = { onBuyOrEquip(item.id) }) {
-                                Text("Equip", color = WeldColors.TextPrimary, fontSize = 12.sp)
-                            }
-                        }
-                        else -> {
-                            Button(
-                                onClick = { onBuyOrEquip(item.id) },
-                                enabled = canAfford,
-                                colors = ButtonDefaults.buttonColors(containerColor = WeldColors.CoinGold)
-                            ) {
-                                Text(
-                                    text = "${item.costCoins}",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1C1400),
-                                    fontSize = 12.sp
-                                )
-                            }
+                        equipped -> Text("ON", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = WeldColors.SafeEmerald)
+                        owned -> OutlinedButton(onClick = { onBuyOrEquip(item.id) }) { Text("Use", color = WeldColors.TextPrimary, fontSize = 12.sp) }
+                        else -> Button(
+                            onClick = { onBuyOrEquip(item.id) },
+                            enabled = profile.coins >= item.costCoins,
+                            colors = ButtonDefaults.buttonColors(containerColor = WeldColors.CoinGold)
+                        ) {
+                            Text("${item.costCoins}c", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color(0xFF1C1400), fontSize = 12.sp)
                         }
                     }
                 }

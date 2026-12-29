@@ -21,23 +21,23 @@ This document defines the required QA gates, automated verification commands, re
 sha256sum app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## 2. QA Gate Summary (v0.1.0-rc.1)
+## 2. QA Gate Summary (v0.1.0-rc.2)
 
-Executed on `2026-12-28` (`Ubuntu 24.04`, OpenJDK `21.0.13`, Gradle `8.8`, Android SDK `35`, AGP `8.5.2`, Kotlin `2.0.21`):
+Executed on `2026-12-29 UTC` (`Ubuntu 24.04`, OpenJDK `21.0.13`, Gradle `8.8`, Android SDK `35`, AGP `8.5.2`, Kotlin `2.0.21`):
 
 | Gate | Description | Status | Evidence Type | Observed Result & Notes |
 | --- | --- | --- | --- | --- |
-| A — Source/build | Gradle compile, Android Lint, offline manifest check, Debug & Release APK build | **PASS** | `build verified` | `./gradlew lintDebug assembleDebug assembleRelease` succeeded (`0` Kotlin warnings, `0` Lint errors / `9` non-blocking advisory warnings, `OFFLINE_MANIFEST_CHECK=PASS`). |
+| A — Source/build | Gradle compile, Android Lint, offline manifest check, Debug & Release APK build | **PASS** | `build verified` | `./gradlew lintDebug assembleDebug assembleRelease` succeeded (`0` Kotlin warnings, `0` Lint errors / `9` non-blocking advisory warnings, no `INTERNET` permission). |
 | B — Behavior | Physics engine, defect detection, cross-section math, Door Chart, corrupt-file recovery | **PASS** | `simulator tested` | `15/15` unit tests in `DoorChartTest` (3), `WeldPhysicsEngineTest` (5), `WeldInspectorTest` (4), `LocalProfileStoreTest` (3) passed (`0` failures, `0` skipped). |
 | C — Regression | Career unlock chain, coin/star persistence, bounds sanitization | **PASS** | `simulator tested` | Verified via `LocalProfileStoreTest` and `ProgressionAndStoreTest`. |
 | D — Integration | `WeldAppController` + `WeldPhysicsEngine` + `WeldInspector` + `LocalProfileStore` end-to-end | **PASS** | `simulator tested` | `2/2` integration tests in `ProgressionAndStoreTest` passed (total `17/17` JVM tests passed). |
 | E — Device / Stylus Validation | Physical Android smartphone touch/stylus feel, audio latency, haptics, DPI speed feel | **BLOCKED** | Not hardware tested | No physical Android device attached in remote VM; execute Section 3 checklist before Stable promotion. |
 | F — Delivery | Versioned APK tied to commit, SHA-256, changelog, install/rollback docs | **PASS (Test Candidate)** | `build verified` | Eligible for **Test candidate / prerelease** only until Gate E passes. |
 
-### Verified Local Candidate Artifacts (v0.1.0-rc.1)
+### Verified Local Candidate Artifacts (v0.1.0-rc.2)
 
-- `app/build/outputs/apk/debug/app-debug.apk` (17 MB) — SHA-256: `aa878141c8284f2fdc26e9b3ade8696d4ab018f346bb4c68763b09ed07fafd76`
-- `app/build/outputs/apk/release/app-release-unsigned.apk` (11 MB) — SHA-256: `73f7f68a9a1a2f829bc550b7d5c46af0c269a4b0ce822a1a748516ba3c7e2aac`
+- `app/build/outputs/apk/debug/app-debug.apk` (17 MB) — SHA-256: `e0ea42c3e2d368934f8080bf13347ab7522fee4cb55d99149afccea3a3af2ee0`
+- `app/build/outputs/apk/release/app-release-unsigned.apk` (11 MB) — SHA-256: `78925bf220755c2d2119db8a91f43edf9de9eeb75fb0b1b1dc798670480582b3`
 
 ## 3. Physical Android Device & Stylus Validation Procedure (Gate E)
 

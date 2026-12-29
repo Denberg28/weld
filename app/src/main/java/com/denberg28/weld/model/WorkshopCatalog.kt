@@ -9,8 +9,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "hood_classic",
             category = ShopCategory.HOOD,
-            name = "Shop Matte Black",
-            description = "Standard industrial thermoplastic hood included with your locker.",
+            name = "Matte Black Hood",
+            description = "Default shop hood.",
             costCoins = 0,
             previewColorHex = 0xFF1F2630,
             accentColorHex = 0xFFFF8A1F
@@ -18,8 +18,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "hood_worn_steel",
             category = ShopCategory.HOOD,
-            name = "Worn Shop Steel",
-            description = "Brushed gunmetal shell with heat-patina trim from years on the bench.",
+            name = "Worn Steel Hood",
+            description = "Brushed gunmetal trim.",
             costCoins = 120,
             previewColorHex = 0xFF343D48,
             accentColorHex = 0xFFE5A93B
@@ -28,7 +28,7 @@ object WorkshopCatalog {
             id = "hood_highvis_gold",
             category = ShopCategory.HOOD,
             name = "Pipeline Amber",
-            description = "High-visibility amber safety shell built for structural job sites.",
+            description = "High-vis amber trim.",
             costCoins = 220,
             previewColorHex = 0xFF472C12,
             accentColorHex = 0xFFFFB703
@@ -36,8 +36,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "hood_carbon_pro",
             category = ShopCategory.HOOD,
-            name = "Carbon Fiber Pro",
-            description = "Ultra-lightweight carbon composite hood with cobalt telemetry trim.",
+            name = "Carbon Pro Hood",
+            description = "Carbon shell with blue trim.",
             costCoins = 360,
             previewColorHex = 0xFF161D2B,
             accentColorHex = 0xFF38BDF8
@@ -47,8 +47,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "lens_green",
             category = ShopCategory.LENS,
-            name = "Classic Green Shade",
-            description = "Traditional emerald-green auto-darkening filter tint.",
+            name = "Classic Green Lens",
+            description = "Standard green shade filter.",
             costCoins = 0,
             previewColorHex = 0xFF0A2A1E,
             accentColorHex = 0xFF4ADE80
@@ -56,8 +56,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "lens_true_color",
             category = ShopCategory.LENS,
-            name = "True-Color Clear Blue",
-            description = "High-clarity optical filter that makes puddle edges and joint seams pop.",
+            name = "True-Color Blue",
+            description = "Clear blue arc filter tint.",
             costCoins = 180,
             previewColorHex = 0xFF0B1F33,
             accentColorHex = 0xFF60A5FA
@@ -65,8 +65,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "lens_gold_dichroic",
             category = ShopCategory.LENS,
-            name = "Gold Dichroic Pro",
-            description = "Warm gold-coat filter prized by pipe welders for crisp puddle contrast.",
+            name = "Gold Dichroic",
+            description = "Warm gold contrast filter.",
             costCoins = 300,
             previewColorHex = 0xFF2B200B,
             accentColorHex = 0xFFFACC15
@@ -76,8 +76,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "tool_fillet_gauge",
             category = ShopCategory.TOOL,
-            name = "Fillet Gauge Overlay",
-            description = "Displays ideal leg-length and throat reference lines in the Cross-Section Cutter.",
+            name = "Fillet Gauge",
+            description = "Shows leg & throat guide lines in Cross-Section.",
             costCoins = 150,
             previewColorHex = 0xFF243447,
             accentColorHex = 0xFF2DD4BF
@@ -85,8 +85,8 @@ object WorkshopCatalog {
         WorkshopItem(
             id = "tool_seam_laser",
             category = ShopCategory.TOOL,
-            name = "Root Laser Guide",
-            description = "Projects a subtle precision centerline guide during coaching-enabled drills.",
+            name = "Seam Laser Guide",
+            description = "Projects a centerline guide on the coupon.",
             costCoins = 200,
             previewColorHex = 0xFF3B1B24,
             accentColorHex = 0xFFF43F5E

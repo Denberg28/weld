@@ -50,12 +50,12 @@ fun DoorChartDialog(
         title = {
             Column {
                 Text(
-                    text = "WELDER DOOR CHART",
+                    text = "DOOR CHART",
                     style = MaterialTheme.typography.titleLarge,
                     color = WeldColors.ArcOrange
                 )
                 Text(
-                    text = "${currentJoint.title} • ${currentPosition.title} (${currentPosition.code}) • 75/25 Ar/CO₂",
+                    text = "${currentJoint.shortTitle} • ${currentPosition.code} • 75/25 Ar/CO₂",
                     style = MaterialTheme.typography.bodyMedium,
                     fontSize = 12.sp
                 )
@@ -63,12 +63,6 @@ fun DoorChartDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Starting ranges for solid wire ER70S-6 mild steel. Always verify on scrap in the real shop.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 12.sp
-                )
-
                 PlateThickness.entries.forEach { thickness ->
                     val rec = DoorChart.recommend(thickness, currentJoint, currentPosition)
                     val isSelected = thickness == currentThickness
@@ -96,7 +90,7 @@ fun DoorChartDialog(
                             )
                             if (isSelected) {
                                 Text(
-                                    text = "CURRENT JOB",
+                                    text = "ACTIVE",
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -104,21 +98,15 @@ fun DoorChartDialog(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Volts: ${"%.1f".format(rec.voltageMin)}–${"%.1f".format(rec.voltageMax)} V  (Ideal ${"%.1f".format(rec.voltageIdeal)} V)",
+                            text = "${"%.1f".format(rec.voltageIdeal)} V  •  ${DoorChart.formatWfs(rec.wfsIdealIpm, units)}",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = WeldColors.TextPrimary
                         )
                         Text(
-                            text = "Wire: ${DoorChart.formatWfs(rec.wfsMinIpm, units)} – ${DoorChart.formatWfs(rec.wfsMaxIpm, units)}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = WeldColors.TextSecondary
-                        )
-                        Text(
-                            text = "Travel: ${DoorChart.formatSpeed(rec.travelSpeedMinIpm, units)} – ${DoorChart.formatSpeed(rec.travelSpeedMaxIpm, units)}",
+                            text = "Speed ${DoorChart.formatSpeed(rec.travelSpeedMinIpm, units)}–${DoorChart.formatSpeed(rec.travelSpeedMaxIpm, units)}",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             color = WeldColors.TextSecondary
@@ -127,7 +115,7 @@ fun DoorChartDialog(
                 }
 
                 Text(
-                    text = "Gas: ${DoorChart.formatGas(activeRec.gasMinCfh, units)}–${DoorChart.formatGas(activeRec.gasMaxCfh, units)}  •  Stickout: ${DoorChart.formatLengthMm(activeRec.stickoutMinMm, units)}–${DoorChart.formatLengthMm(activeRec.stickoutMaxMm, units)}",
+                    text = "Gas ${DoorChart.formatGas(activeRec.gasMinCfh, units)}–${DoorChart.formatGas(activeRec.gasMaxCfh, units)} • Stickout ${DoorChart.formatLengthMm(activeRec.stickoutIdealMm, units)}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = WeldColors.InfoCobalt

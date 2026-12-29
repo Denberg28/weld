@@ -32,21 +32,19 @@ import androidx.compose.ui.unit.sp
 import com.denberg28.weld.ui.theme.WeldColors
 import com.denberg28.weld.ui.theme.WeldSpacing
 
-// UI — Real-World Welding Safety & Training Disclaimer Screen
-// Safety invariant: Keep this guidance clear and accessible for learners transitioning to shop equipment.
+// UI — Concise Real-World Welding Safety & Non-Certification Disclaimer
 @Composable
 fun SafetyScreen(
     acknowledged: Boolean,
     onAcknowledge: () -> Unit,
     onBack: () -> Unit
 ) {
-    val safetyChecks = listOf(
-        "Eye & Face Protection" to "Always wear an ANSI Z87.1 auto-darkening welding helmet (Shade 10–13 for MIG) with safety glasses underneath to prevent arc eye (UV/IR flash burn) and grinding injuries.",
-        "Skin & Fire-Resistant PPE" to "Wear dry leather MIG welding gloves, flame-resistant (FR) cotton or leather jacket, cuffed-free pants, and leather boots. Never wear synthetic polyester/nylon that can melt.",
-        "Fumes & Ventilation" to "Keep your head out of the fume plume. Use local exhaust ventilation and an appropriate respirator, especially near galvanized, painted, or stainless steels.",
-        "Fire Watch & Work Area" to "Clear combustibles within 35 ft (11 m), keep a Class ABC fire extinguisher reachable, and maintain a fire watch after hot work.",
-        "Electrical & Cylinder Safety" to "Inspect leads and ground clamps before striking an arc. Stay dry to avoid electric shock. Chain shielding-gas cylinders upright and close the valve when finished.",
-        "Simulator Limitation" to "Weld is an offline practice aid with a simplified physics model. It is not affiliated with AWS or ISO, does not certify welders, and never replaces qualified instruction or your shop WPS."
+    val rules = listOf(
+        "Eyes & Face" to "Wear an ANSI Z87.1 auto-darkening helmet (Shade 10–13) plus safety glasses underneath.",
+        "Gloves & Clothing" to "Wear dry leather gloves, FR cotton/leather jacket, and boots. No synthetic fabrics.",
+        "Fumes" to "Stay out of the fume plume and use exhaust ventilation or an appropriate respirator.",
+        "Fire & Shock" to "Clear combustibles, keep a fire extinguisher nearby, stay dry, and chain gas cylinders upright.",
+        "Practice Only" to "Weld is a simplified simulator — not AWS/ISO certification and not a substitute for real instruction or a WPS."
     )
 
     Column(
@@ -55,26 +53,23 @@ fun SafetyScreen(
             .background(WeldColors.BgSteel)
             .verticalScroll(rememberScrollState())
             .padding(WeldSpacing.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(WeldSpacing.SectionGap)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeldColors.TextPrimary)
             }
-            Column {
-                Text("Real-World Welding Safety", style = MaterialTheme.typography.titleLarge)
-                Text("Essential habits before touching a live MIG torch", fontSize = 12.sp, color = WeldColors.TextSecondary)
-            }
+            Text("Welding Safety", style = MaterialTheme.typography.titleLarge)
         }
 
-        safetyChecks.forEach { (title, body) ->
+        rules.forEach { (title, body) ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(WeldSpacing.CardRadius))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(WeldColors.CardSteel)
-                    .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(WeldSpacing.CardRadius))
-                    .padding(WeldSpacing.CardPadding)
+                    .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(12.dp))
+                    .padding(12.dp)
             ) {
                 Text(
                     text = title.uppercase(),
@@ -83,8 +78,8 @@ fun SafetyScreen(
                     fontWeight = FontWeight.Bold,
                     color = WeldColors.ArcOrange
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(text = body, style = MaterialTheme.typography.bodyMedium, color = WeldColors.TextPrimary)
+                Spacer(Modifier.height(3.dp))
+                Text(text = body, fontSize = 13.sp, color = WeldColors.TextPrimary)
             }
         }
 
@@ -95,15 +90,12 @@ fun SafetyScreen(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
+                .height(48.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (acknowledged) WeldColors.SafeEmerald else WeldColors.ArcOrange
             )
         ) {
-            Text(
-                text = if (acknowledged) "Safety Checklist Reviewed — Return" else "I Understand Shop Safety Rules",
-                fontWeight = FontWeight.Bold
-            )
+            Text(if (acknowledged) "Done" else "I Understand", fontWeight = FontWeight.Bold)
         }
     }
 }

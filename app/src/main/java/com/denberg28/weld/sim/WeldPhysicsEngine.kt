@@ -269,21 +269,16 @@ class WeldPhysicsEngine(
         val latest = _nodes.lastOrNull()
 
         val hint = when {
-            !active -> "Hold & drag along the seam to strike an arc."
-            gasStarved -> "GAS LOW! Porosity forming — check regulator (20–30 CFH)."
-            latest?.burnThrough == true -> "TOO HOT! Speed up to prevent burn-through."
-            speedIpm > 1f && speedIpm < recommendation.travelSpeedMinIpm * 0.88f ->
-                "TOO SLOW — puddle piling up, move a little faster."
-            speedIpm > recommendation.travelSpeedMaxIpm * 1.12f ->
-                "TOO FAST — thin bead, slow down to wet the toes."
-            abs(sample.lateralOffsetMm) > 3.2f && weave == WeaveTechnique.STRINGER ->
-                "DRIFTING OFF SEAM — steer back onto the root line."
-            sample.stickoutMm > 15.5f ->
-                "STICKOUT LONG — tighten closer (3/8\"–1/2\")."
+            !active -> "Drag along the seam to weld."
+            gasStarved -> "Low gas! Check regulator."
+            latest?.burnThrough == true -> "Too hot — speed up!"
+            speedIpm > 1f && speedIpm < recommendation.travelSpeedMinIpm * 0.88f -> "Too slow — speed up."
+            speedIpm > recommendation.travelSpeedMaxIpm * 1.12f -> "Too fast — slow down."
+            abs(sample.lateralOffsetMm) > 3.2f && weave == WeaveTechnique.STRINGER -> "Off seam — center back."
+            sample.stickoutMm > 15.5f -> "Stickout long — move closer."
             abs(voltageMismatch) > 2.0f ->
-                if (voltageMismatch < 0) "ARC COLD / STUBBING — raise Volts or lower WFS."
-                else "ARC LONG / HOT — lower Volts or raise WFS."
-            else -> "CRISP ARC — steady rhythm, hold the puddle width."
+                if (voltageMismatch < 0) "Too cold — raise Volts." else "Too hot — lower Volts."
+            else -> "Steady arc — keep pace."
         }
 
         return LiveArcTelemetry(

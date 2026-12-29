@@ -361,7 +361,7 @@ fun CrossSectionView(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             MetricPill("Width", DoorChart.formatLengthMm(slice.beadWidthMm, units))
-            MetricPill("Penetration", DoorChart.formatLengthMm(slice.penetrationMm, units))
+            MetricPill("Pen", DoorChart.formatLengthMm(slice.penetrationMm, units))
             MetricPill("Crown", DoorChart.formatLengthMm(slice.crownHeightMm, units))
             MetricPill("Throat", DoorChart.formatLengthMm(slice.effectiveThroatMm, units))
         }

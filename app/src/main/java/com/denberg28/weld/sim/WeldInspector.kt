@@ -135,7 +135,7 @@ object WeldInspector {
                     type = DefectType.BURN_THROUGH,
                     severity = DefectSeverity.CRITICAL,
                     locationMm = firstBurn.seamMm,
-                    detail = "Excessive heat melted through ${thickness.shortCode} base metal ($burnCount spots)."
+                    detail = "Burn-through on ${thickness.shortCode} ($burnCount spots)."
                 )
             )
         }
@@ -147,7 +147,7 @@ object WeldInspector {
                     type = DefectType.POROSITY,
                     severity = if (avgPorosity > 0.25f) DefectSeverity.CRITICAL else DefectSeverity.MAJOR,
                     locationMm = worstPorosityNode.seamMm,
-                    detail = "Gas porosity detected (Gas ${settings.gasFlowCfh.roundToInt()} CFH; keep 20–30 CFH & short stickout)."
+                    detail = "Gas porosity (${settings.gasFlowCfh.roundToInt()} CFH; target 20–30)."
                 )
             )
         }
@@ -159,7 +159,7 @@ object WeldInspector {
                     type = DefectType.UNDERCUT,
                     severity = if (worstUndercutNode.undercutMm > standard.maxUndercutMm * 1.5f) DefectSeverity.MAJOR else DefectSeverity.MINOR,
                     locationMm = worstUndercutNode.seamMm,
-                    detail = "Toe undercut of ${"%.1f".format(worstUndercutNode.undercutMm)} mm exceeds ${standard.shortLabel} limit."
+                    detail = "${"%.1f".format(worstUndercutNode.undercutMm)} mm toe undercut."
                 )
             )
         }
@@ -171,7 +171,7 @@ object WeldInspector {
                     type = DefectType.OVERLAP,
                     severity = if (worstOverlapNode.overlapMm > standard.maxOverlapMm * 1.5f) DefectSeverity.MAJOR else DefectSeverity.MINOR,
                     locationMm = worstOverlapNode.seamMm,
-                    detail = "Cold lap / overlap of ${"%.1f".format(worstOverlapNode.overlapMm)} mm along toe."
+                    detail = "${"%.1f".format(worstOverlapNode.overlapMm)} mm cold lap along toe."
                 )
             )
         }
@@ -183,7 +183,7 @@ object WeldInspector {
                     type = DefectType.INCOMPLETE_FUSION,
                     severity = DefectSeverity.MAJOR,
                     locationMm = worstAim.seamMm,
-                    detail = "Bead drifted ${"%.1f".format(abs(worstAim.lateralMm))} mm off joint centerline."
+                    detail = "Drifted ${"%.1f".format(abs(worstAim.lateralMm))} mm off seam."
                 )
             )
         }
@@ -195,7 +195,7 @@ object WeldInspector {
                     type = DefectType.EXCESSIVE_SPATTER,
                     severity = DefectSeverity.MINOR,
                     locationMm = worstSpatter.seamMm,
-                    detail = "Heavy spatter from mismatched voltage (${"%.1f".format(settings.voltage)}V) vs wire speed (${settings.wireFeedIpm.roundToInt()} IPM)."
+                    detail = "Volts (${"%.1f".format(settings.voltage)}V) mismatched with Wire (${settings.wireFeedIpm.roundToInt()} IPM)."
                 )
             )
         }
@@ -206,7 +206,7 @@ object WeldInspector {
                     type = DefectType.INCONSISTENT_SPEED,
                     severity = DefectSeverity.MINOR,
                     locationMm = seamLengthMm * 0.5f,
-                    detail = "Travel speed varied unevenly (±${"%.1f".format(speedStdDev)} IPM)."
+                    detail = "Speed varied ±${"%.1f".format(speedStdDev)} IPM."
                 )
             )
         }
@@ -217,7 +217,7 @@ object WeldInspector {
                     type = DefectType.CRATER_DEFECT,
                     severity = DefectSeverity.MINOR,
                     locationMm = maxSeam,
-                    detail = "Abrupt arc termination left an unfilled end crater."
+                    detail = "Unfilled end crater."
                 )
             )
         }
@@ -272,23 +272,17 @@ object WeldInspector {
         val xpEarned = if (passed) 35 + stars * 20 else 12
 
         val primaryTip = when {
-            coverageRatio < 0.70f ->
-                "Weld all the way across the coupon (at least 75% of the seam) before lifting."
+            coverageRatio < 0.70f -> "Weld at least 75% of the seam before lifting."
             defects.isNotEmpty() -> {
                 val topDefect = defects.sortedByDescending { it.severity.ordinal }.first()
                 "${topDefect.type.title}: ${topDefect.type.shopFix}"
             }
-            finalScore >= 92 ->
-                "Clean, uniform bead! Try a tighter inspection standard or vertical-up position next."
+            finalScore >= 92 -> "Clean bead! Try the next drill or stricter judge."
             speedScore <= min(aimScore, min(fusionScore, profileScore)) ->
-                if (avgSpeed < rec.travelSpeedMinIpm)
-                    "Speed up slightly toward ${"%.1f".format(rec.travelSpeedIdealIpm)} IPM to keep the crown sleek."
-                else
-                    "Slow down slightly toward ${"%.1f".format(rec.travelSpeedIdealIpm)} IPM to improve fusion."
-            aimScore <= min(fusionScore, profileScore) ->
-                "Keep your eyes on the leading edge of the puddle so you track the joint centerline."
-            else ->
-                "Solid pass — lock in consistent travel speed and a 0.3s crater pause at the end."
+                if (avgSpeed < rec.travelSpeedMinIpm) "Speed up toward ${"%.1f".format(rec.travelSpeedIdealIpm)} IPM."
+                else "Slow down toward ${"%.1f".format(rec.travelSpeedIdealIpm)} IPM."
+            aimScore <= min(fusionScore, profileScore) -> "Watch the puddle edge to stay centered."
+            else -> "Keep steady pace and pause 0.3s at the finish."
         }
 
         return WeldInspectionReport(

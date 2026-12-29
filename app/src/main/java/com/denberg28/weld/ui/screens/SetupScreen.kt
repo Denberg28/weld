@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,8 +57,7 @@ import com.denberg28.weld.ui.theme.WeldColors
 import com.denberg28.weld.ui.theme.WeldSpacing
 import kotlin.math.roundToInt
 
-// UI — Machine & Coupon Setup Screen
-// Lets welders dial in Voltage, Wire Feed Speed, Shielding Gas, Lens Shade, and (in Free Practice) joint parameters.
+// UI — Simplified Machine & Coupon Setup Screen
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SetupScreen(
@@ -71,7 +71,6 @@ fun SetupScreen(
     var showDoorChart by remember { mutableStateOf(false) }
     val isCareer = config.level != null
     val machineLocked = config.level?.machineLocked == true
-    val rec = DoorChart.recommend(config.thickness, config.jointType, config.position)
 
     if (showDoorChart) {
         DoorChartDialog(
@@ -91,7 +90,7 @@ fun SetupScreen(
             .background(WeldColors.BgSteel)
             .verticalScroll(rememberScrollState())
             .padding(WeldSpacing.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(WeldSpacing.SectionGap)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -103,12 +102,9 @@ fun SetupScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = WeldColors.TextPrimary)
                 }
                 Column {
+                    Text(config.level?.title ?: "Practice Setup", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = config.level?.title ?: "Free Practice Setup",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Text(
-                        text = "${config.jointType.title} • ${config.position.title} (${config.position.code})",
+                        "${config.jointType.shortTitle} • ${config.position.code} • ${config.standard.shortLabel}",
                         fontSize = 12.sp,
                         color = WeldColors.TextSecondary
                     )
@@ -121,45 +117,33 @@ fun SetupScreen(
             }
         }
 
-        // Level briefing card (Career mode)
         if (config.level != null) {
-            Column(
+            Text(
+                text = config.level.briefing,
+                fontSize = 13.sp,
+                color = WeldColors.TextPrimary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(WeldSpacing.CardRadius))
-                    .background(if (config.level.isSetupChallenge) androidx.compose.ui.graphics.Color(0xFF2B2112) else WeldColors.CardSteel)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (config.level.isSetupChallenge) Color(0xFF2B2112) else WeldColors.CardSteel)
                     .border(
                         1.dp,
                         if (config.level.isSetupChallenge) WeldColors.MoltenAmber else WeldColors.BorderSteel,
-                        RoundedCornerShape(WeldSpacing.CardRadius)
+                        RoundedCornerShape(10.dp)
                     )
-                    .padding(WeldSpacing.CardPadding)
-            ) {
-                Text(
-                    text = if (config.level.isSetupChallenge) "SETUP CHALLENGE BRIEFING" else "JOB BRIEFING",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (config.level.isSetupChallenge) WeldColors.MoltenAmber else WeldColors.InfoCobalt
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(text = config.level.briefing, style = MaterialTheme.typography.bodyMedium, color = WeldColors.TextPrimary)
-            }
+                    .padding(12.dp)
+            )
         }
 
-        // Free Practice coupon configuration selectors
         if (!isCareer) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(WeldSpacing.CardRadius))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(WeldColors.CardSteel)
-                    .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(WeldSpacing.CardRadius))
-                    .padding(WeldSpacing.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("COUPON & JOINT", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = WeldColors.TextMuted)
-
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     JointType.entries.forEach { joint ->
                         FilterChip(
@@ -169,32 +153,22 @@ fun SetupScreen(
                         )
                     }
                 }
-
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PlateThickness.entries.forEach { thick ->
                         FilterChip(
                             selected = config.thickness == thick,
                             onClick = { onUpdateConfig { it.copy(thickness = thick) } },
-                            label = {
-                                Text(
-                                    if (units == UnitSystem.IMPERIAL) thick.shortCode else thick.labelMetric,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            label = { Text(if (units == UnitSystem.IMPERIAL) thick.shortCode else thick.labelMetric, fontSize = 12.sp) }
                         )
                     }
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WeldPosition.entries.forEach { pos ->
                         FilterChip(
                             selected = config.position == pos,
                             onClick = { onUpdateConfig { it.copy(position = pos) } },
-                            label = { Text("${pos.title} (${pos.code})", fontSize = 12.sp) }
+                            label = { Text(pos.title, fontSize = 12.sp) }
                         )
                     }
                 }
-
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WeaveTechnique.entries.forEach { weave ->
                         FilterChip(
@@ -203,25 +177,20 @@ fun SetupScreen(
                             label = { Text(weave.title, fontSize = 12.sp) }
                         )
                     }
-                }
-
-                Text("INSPECTION JUDGE", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = WeldColors.TextMuted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     InspectionStandard.entries.forEach { std ->
                         FilterChip(
                             selected = config.standard == std,
                             onClick = { onUpdateConfig { it.copy(standard = std) } },
-                            label = { Text(std.title, fontSize = 12.sp) }
+                            label = { Text(std.shortLabel, fontSize = 12.sp) }
                         )
                     }
                 }
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Live Coaching Gauges", style = MaterialTheme.typography.bodyMedium, color = WeldColors.TextPrimary)
+                    Text("Live Coaching", fontSize = 13.sp, color = WeldColors.TextPrimary)
                     Switch(
                         checked = config.showLiveCoaching,
                         onCheckedChange = { enabled -> onUpdateConfig { it.copy(showLiveCoaching = enabled) } }
@@ -230,37 +199,24 @@ fun SetupScreen(
             }
         }
 
-        // MIG Welder Control Panel
+        // Machine controls
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(WeldSpacing.CardRadius))
+                .clip(RoundedCornerShape(12.dp))
                 .background(WeldColors.CardSteel)
-                .border(1.dp, WeldColors.BorderSteel, RoundedCornerShape(WeldSpacing.CardRadius))
-                .padding(WeldSpacing.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (machineLocked) "MIG MACHINE (PRE-DIALED FOR LVL 1)" else "MIG MACHINE CONTROLS",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = WeldColors.ArcOrange
-                )
-                Text(
-                    text = "Target: ${"%.1f".format(rec.voltageIdeal)}V / ${DoorChart.formatWfs(rec.wfsIdealIpm, units)}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = if (config.level?.isSetupChallenge == true) WeldColors.TextMuted else WeldColors.SafeEmerald
-                )
-            }
+            Text(
+                text = if (machineLocked) "MACHINE (PRE-SET)" else "MACHINE",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                color = WeldColors.ArcOrange
+            )
 
             MachineSlider(
-                label = "Voltage",
+                label = "Volts",
                 valueText = "${"%.1f".format(config.settings.voltage)} V",
                 value = config.settings.voltage,
                 range = 13.5f..24.5f,
@@ -269,7 +225,7 @@ fun SetupScreen(
             )
 
             MachineSlider(
-                label = "Wire Feed Speed",
+                label = "Wire",
                 valueText = DoorChart.formatWfs(config.settings.wireFeedIpm, units),
                 value = config.settings.wireFeedIpm,
                 range = 100f..400f,
@@ -279,7 +235,7 @@ fun SetupScreen(
 
             val gasWarn = config.settings.gasFlowCfh < 15f
             MachineSlider(
-                label = if (gasWarn) "Shielding Gas (LOW!)" else "Shielding Gas (75/25)",
+                label = if (gasWarn) "Gas (LOW)" else "Gas",
                 valueText = DoorChart.formatGas(config.settings.gasFlowCfh, units),
                 value = config.settings.gasFlowCfh,
                 range = 0f..40f,
@@ -289,8 +245,8 @@ fun SetupScreen(
             )
 
             MachineSlider(
-                label = "Hood Lens Shade",
-                valueText = "Shade ${config.settings.lensShade}",
+                label = "Shade",
+                valueText = "#${config.settings.lensShade}",
                 value = config.settings.lensShade.toFloat(),
                 range = 9f..13f,
                 enabled = true,
@@ -298,17 +254,16 @@ fun SetupScreen(
             )
         }
 
-        // Launch CTA
         Button(
             onClick = onStartWeld,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = WeldColors.ArcOrange)
         ) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("DROP HOOD & WELD", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("Start Welding", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
     }
 }
@@ -324,16 +279,8 @@ private fun MachineSlider(
     onChange: (Float) -> Unit
 ) {
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                color = if (warn) WeldColors.DefectCrimson else WeldColors.TextPrimary,
-                fontWeight = if (warn) FontWeight.Bold else FontWeight.Medium
-            )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontSize = 13.sp, color = if (warn) WeldColors.DefectCrimson else WeldColors.TextPrimary)
             Text(
                 text = valueText,
                 fontFamily = FontFamily.Monospace,
@@ -347,6 +294,7 @@ private fun MachineSlider(
             onValueChange = onChange,
             valueRange = range,
             enabled = enabled,
+            modifier = Modifier.height(32.dp),
             colors = SliderDefaults.colors(
                 thumbColor = if (warn) WeldColors.DefectCrimson else WeldColors.ArcOrange,
                 activeTrackColor = if (warn) WeldColors.DefectCrimson else WeldColors.ArcOrange,

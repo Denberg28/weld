@@ -25,7 +25,7 @@ enum class InspectionStandard(
     SHOP_RULES(
         title = "Shop Rules",
         shortLabel = "Shop",
-        description = "Forgiving fabrication tolerances for building muscle memory.",
+        description = "Forgiving shop tolerances.",
         speedToleranceScale = 1.35f,
         aimToleranceMm = 2.6f,
         maxUndercutMm = 1.4f,
@@ -34,9 +34,9 @@ enum class InspectionStandard(
         minPassScore = 65
     ),
     ISO_5817_C(
-        title = "ISO 5817-C Style",
+        title = "ISO-C Style",
         shortLabel = "ISO-C",
-        description = "Intermediate fabrication limits modeled after ISO 5817 Level C.",
+        description = "Intermediate fabrication limits.",
         speedToleranceScale = 1.05f,
         aimToleranceMm = 1.9f,
         maxUndercutMm = 1.0f,
@@ -45,9 +45,9 @@ enum class InspectionStandard(
         minPassScore = 74
     ),
     AWS_D1_1(
-        title = "AWS D1.1 Style",
+        title = "AWS Style",
         shortLabel = "AWS",
-        description = "Strict structural visual limits modeled after AWS D1.1 (training aid only).",
+        description = "Strict visual limits (practice only).",
         speedToleranceScale = 0.85f,
         aimToleranceMm = 1.35f,
         maxUndercutMm = 0.65f,
@@ -66,9 +66,9 @@ enum class PlateThickness(
     val thicknessMm: Float,
     val shortCode: String
 ) {
-    SHEET_18GA("18 ga (0.048\")", "1.2 mm", 1.2f, "18ga"),
-    PLATE_1_8("1/8\" Plate", "3.2 mm", 3.2f, "1/8\""),
-    PLATE_1_4("1/4\" Plate", "6.4 mm", 6.4f, "1/4\"")
+    SHEET_18GA("18 ga", "1.2 mm", 1.2f, "18ga"),
+    PLATE_1_8("1/8\"", "3.2 mm", 3.2f, "1/8\""),
+    PLATE_1_4("1/4\"", "6.4 mm", 6.4f, "1/4\"")
 }
 
 @Serializable
@@ -84,28 +84,28 @@ enum class JointType(
         shortTitle = "Plate",
         idealWorkAngleDeg = 90f,
         baseWidthMultiplier = 1.0f,
-        description = "Flat coupon stringer or weave practice to lock in speed and aim."
+        description = "Flat plate practice for steady speed and aim."
     ),
     LAP_JOINT(
         title = "Lap Joint",
         shortTitle = "Lap",
         idealWorkAngleDeg = 60f,
         baseWidthMultiplier = 1.05f,
-        description = "Overlapping plates; direct heat slightly more into the bottom plate to avoid melt-back."
+        description = "Overlapping plates; avoid edge melt-back."
     ),
     T_FILLET(
-        title = "T-Joint Fillet",
+        title = "T-Fillet",
         shortTitle = "T-Fillet",
         idealWorkAngleDeg = 45f,
         baseWidthMultiplier = 1.12f,
-        description = "90-degree fillet joint; keep a 45° work angle for equal legs and zero top-toe undercut."
+        description = "90° fillet; hold 45° for equal legs."
     ),
     V_GROOVE(
-        title = "Backed V-Groove",
+        title = "V-Groove",
         shortTitle = "V-Groove",
         idealWorkAngleDeg = 90f,
         baseWidthMultiplier = 1.28f,
-        description = "Beveled butt joint with backing bar; tie cleanly into both side walls."
+        description = "Beveled butt joint; fuse both side walls."
     )
 }
 
@@ -116,9 +116,9 @@ enum class WeldPosition(
     val gravitySagFactor: Float,
     val travelDirectionHint: String
 ) {
-    FLAT("1F / 1G", "Flat", 0.0f, "Left → Right (Push 10–15°)"),
-    HORIZONTAL("2F", "Horizontal", 0.35f, "Left → Right (Watch top-toe gravity)"),
-    VERTICAL_UP("3F / 3G", "Vertical Up", 0.85f, "Bottom → Top (Pause at toes, cross fast)")
+    FLAT("1F/1G", "Flat", 0.0f, "Left → Right"),
+    HORIZONTAL("2F", "Horizontal", 0.35f, "Left → Right"),
+    VERTICAL_UP("3F/3G", "Vertical Up", 0.85f, "Bottom → Top")
 }
 
 @Serializable
@@ -127,9 +127,9 @@ enum class WeaveTechnique(
     val targetAmplitudeMm: Float,
     val description: String
 ) {
-    STRINGER("Stringer (Straight)", 0.0f, "Steady straight line along the joint root."),
-    WHIP_PAUSE("Whip & Pause", 1.8f, "Step forward slightly, pause to fill puddle, repeat."),
-    C_WEAVE("C-Weave / Crescent", 3.2f, "Small crescent loops tying both bevel edges together.")
+    STRINGER("Stringer", 0.0f, "Steady straight line."),
+    WHIP_PAUSE("Whip & Pause", 1.8f, "Step forward, pause, repeat."),
+    C_WEAVE("C-Weave", 3.2f, "Small crescent loops.")
 }
 
 // Domain — MIG welder machine configuration
@@ -200,44 +200,20 @@ data class LiveArcTelemetry(
     val arcStability: Float = 1f,
     val voltageMismatch: Float = 0f,   // Negative = cold/stubbing, Positive = hot/long-arc
     val gasStarved: Boolean = false,
-    val coachingHint: String = "Touch & drag steadily along the seam to strike an arc."
+    val coachingHint: String = "Drag along the seam to weld."
 )
 
 // Domain — Inspection findings and cross-section geometry
 @Serializable
 enum class DefectType(val title: String, val shopFix: String) {
-    UNDERCUT(
-        "Undercut",
-        "Lower voltage slightly, slow down at the toes, or tighten your work angle."
-    ),
-    OVERLAP(
-        "Overlap / Cold Lap",
-        "Increase travel speed slightly or add 0.5–1.0 V so the puddle wets smoothly into the toes."
-    ),
-    POROSITY(
-        "Porosity",
-        "Check shielding gas (20–30 CFH) and keep stickout under 1/2\" (12 mm)."
-    ),
-    BURN_THROUGH(
-        "Burn-Through",
-        "Drop voltage/wire speed for thin sheet and keep travel speed brisk."
-    ),
-    INCOMPLETE_FUSION(
-        "Incomplete Fusion / Off-Seam",
-        "Stay centered on the joint root and avoid racing ahead of the puddle."
-    ),
-    EXCESSIVE_SPATTER(
-        "Excessive Spatter",
-        "Match voltage to wire feed speed using the Door Chart and shorten stickout."
-    ),
-    CRATER_DEFECT(
-        "Crater / Abrupt Stop",
-        "Pause briefly (~0.3s) at the end of the seam to fill the crater before lifting."
-    ),
-    INCONSISTENT_SPEED(
-        "Uneven Bead Profile",
-        "Keep a rhythmic, steady hand speed from start to finish."
-    )
+    UNDERCUT("Undercut", "Lower volts or hold a cleaner work angle."),
+    OVERLAP("Cold Lap", "Move faster or raise voltage slightly."),
+    POROSITY("Porosity", "Set gas to 20–30 CFH and shorten stickout."),
+    BURN_THROUGH("Burn-Through", "Lower volts/wire speed and travel faster."),
+    INCOMPLETE_FUSION("Off-Seam", "Stay centered on the joint root."),
+    EXCESSIVE_SPATTER("Spatter", "Match volts to wire speed on the Door Chart."),
+    CRATER_DEFECT("End Crater", "Pause 0.3s at the finish before lifting."),
+    INCONSISTENT_SPEED("Uneven Speed", "Keep a steady travel pace end to end.")
 }
 
 @Serializable
