@@ -2,6 +2,11 @@
 
 All notable changes to **Weld** (`com.denberg28.weld`) are documented in this file.
 
+## [0.1.0-rc.3] — 2026-12-29 (Test Candidate / Prerelease)
+
+### Added
+- **Automated Tag Release Workflow (`.github/workflows/release.yml`)**: Pushing a `v*` tag now runs full verification (`testDebugUnitTest`, `lintDebug`, offline manifest check, `assembleDebug`, `assembleRelease`) and automatically publishes a GitHub Prerelease with versioned Debug & unsigned Release APKs plus `SHA256SUMS.txt`.
+
 ## [0.1.0-rc.2] — 2026-12-28 (Test Candidate / Prerelease)
 
 ### Changed
